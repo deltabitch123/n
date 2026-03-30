@@ -1,0 +1,2147 @@
+-- JOMHUB V2 : MOBILE OPTIMIZED VERSION (BASE UI TEMPLATE)
+local l1llllIllIll = game:GetService("Players")
+local llIII1I1IIII = game:GetService("TweenService")
+local Il1IIl1ll1II = game:GetService("UserInputService")
+local IIlIlll1111I = game:GetService("CoreGui")
+local l1lIl11I1llI = game:GetService("RunService")
+local llllIIllIlll = game:GetService("HttpService")
+local I11I1ll11I11 = game:GetService("ReplicatedStorage")
+local III1lI1I1I11 = game:GetService("Workspace")
+local l1ll1I1l1Il1 = game:GetService("VirtualUser")
+
+local I1IIl11I11II = (syn and syn.request) or (http and http.request) or http_request or (fluxus and fluxus.request) or I1IIl11I11II
+
+local II1I1I111l1l = l1llllIllIll.LocalPlayer
+while not II1I1I111l1l do task.wait(); II1I1I111l1l = l1llllIllIll.LocalPlayer end
+
+II1I1I111l1l.Idled:Connect(function()
+    l1ll1I1l1Il1:CaptureController()
+    l1ll1I1l1Il1:ClickButton2(Vector2.new())
+end)
+
+local function ServerHop()
+    task.spawn(function()
+        math.randomseed(tick())
+        
+        local IlI1IIIlllll
+        local I1IIlll1IIIl = 0
+        
+        -- More robust server fetching with retries and proxy fallback
+        while not IlI1IIIlllll and I1IIlll1IIIl < 2 do
+            local lII11lIl1IlI = "https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"
+            if I1IIlll1IIIl == 1 then
+                lII11lIl1IlI = "https://games.roproxy.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100" -- Fallback proxy
+            end
+            
+            local IIllI111llll, llII1Il1llIl
+            if I1IIl11I11II then
+                IIllI111llll, llII1Il1llIl = pcall(I1IIl11I11II, {Url = lII11lIl1IlI, Method = "GET"})
+            elseif game.HttpGet then
+                IIllI111llll, llII1Il1llIl = pcall(game.HttpGet, game, lII11lIl1IlI, true)
+            else
+                break -- No HTTP method available
+            end
+            
+            if IIllI111llll and llII1Il1llIl then
+                local I11l1llIlI11 = (type(llII1Il1llIl) == "table") and llII1Il1llIl.Body or llII1Il1llIl
+                if I11l1llIlI11 and type(I11l1llIlI11) == "string" then
+                    local lIlllI111II1, lIIlIIllIll1 = pcall(llllIIllIlll.JSONDecode, llllIIllIlll, I11l1llIlI11)
+                    if lIlllI111II1 and lIIlIIllIll1 and lIIlIIllIll1.data then
+                        IlI1IIIlllll = lIIlIIllIll1.data
+                    end
+                end
+            end
+            I1IIlll1IIIl = I1IIlll1IIIl + 1
+            if not IlI1IIIlllll then task.wait(0.5) end
+        end
+        
+        if IlI1IIIlllll and #IlI1IIIlllll > 0 then
+            local lI1l1I1llIlI = {}
+            for _, server in ipairs(IlI1IIIlllll) do
+                if type(server) == "table" and server.id ~= game.JobId and server.playing < server.maxPlayers then
+                    table.insert(lI1l1I1llIlI, server)
+                end
+            end
+            
+            if #lI1l1I1llIlI > 0 then
+                -- Shuffle the list to ensure randomness
+                for i = #lI1l1I1llIlI, 2, -1 do
+                    local llIIlIIIlll1 = math.random(1, i)
+                    lI1l1I1llIlI[i], lI1l1I1llIlI[llIIlIIIlll1] = lI1l1I1llIlI[llIIlIIIlll1], lI1l1I1llIlI[i]
+                end
+                
+                -- Try to teleport to the first valid server from the shuffled list
+                pcall(function()
+                    game:GetService("TeleportService"):TeleportToPlaceInstance(game.PlaceId, lI1l1I1llIlI[1].id, II1I1I111l1l)
+                end)
+                task.wait(3) -- Give teleport time to process
+                return -- Exit function after initiating teleport
+            end
+        end
+        
+        print("[JOMHUB] Server Hop failed: Could not retrieve a valid server list.")
+    end)
+end
+
+_G.JomHub_BossPity = _G.JomHub_BossPity or 0
+
+if readfile and isfile and isfile("JomHUB_Configs/JomHubMobile_Pity.txt") then
+    local l1ll1lllI1Il = tonumber(readfile("JomHUB_Configs/JomHubMobile_Pity.txt"))
+    if l1ll1lllI1Il then _G.JomHub_BossPity = l1ll1lllI1Il end
+end
+
+local lIl1lIllllII = nil
+
+local function updatePity(val)
+    _G.JomHub_BossPity = val
+    if lIl1lIllllII then lIl1lIllllII.Text = "Current Pity: " .. _G.JomHub_BossPity .. "/25" end
+    if writefile then if not isfolder("JomHUB_Configs") then pcall(makefolder, "JomHUB_Configs") end; pcall(function() writefile("JomHUB_Configs/JomHubMobile_Pity.txt", tostring(val)) end) end
+end
+
+-- STATE & SETTINGS
+local ll11IllII11I = {
+    AutoLevelActive = false,
+    AutoFarmActive = false,
+    selectedMob = "None",
+    lastPortal = "",
+    AutoBossActive = false,
+    AutoAllBossActive = false,
+    autoHopAllBosses = false,
+    selectedBoss = "None",
+    farmPos = "Behind",
+    farmDistance = 10,
+    autoMelee = true,
+    autoSword = false,
+    autoFruit = false,
+    autoSkills = {},
+    autoMeleeSkills = {},
+    autoSwordSkills = {},
+    autoFruitSkills = {},
+    lastAutoQuest = "",
+    autoDungeon = false,
+    dungeonType = "CidDungeon",
+    dungeonDiff = "Easy",
+    dungeonPos = "Behind",
+    autoInfiniteTower = false,
+    infiniteTowerPos = "Behind",
+    autoFarmTitle = false,
+    selectedTitle = "None",
+    hopForTitle = false,
+    autoSummon = false,
+    summonTargets = {},
+    summonDiff = "Normal",
+    autoFarmItems = false,
+    itemFarmDuration = 60,
+    farmCommon = {},
+    farmRare = {},
+    farmEpic = {},
+    farmLegendary = {},
+    farmMythical = {},
+    farmSecret = {},
+    pityBuilderBosses = {},
+    pitySummonBoss = "None",
+    pitySummonDiff = "Normal",
+    autoSummonPity = false,
+    autoHopPity = false,
+    afkModeActive = false,
+    afkIslands = {}
+}
+
+local llIIl11l1lII = {
+    ["Starter"] = "StarterIsland", ["Jungle"] = "JungleIsland", ["Desert"] = "DesertIsland",
+    ["Snow"] = "SnowIsland", ["Shibuya"] = "ShibuyaStation", ["HollowIsland"] = "HollowIsland",
+    ["Shinjuku"] = "ShinjukuIsland", ["Slime"] = "SlimeIsland", ["Academy"] = "AcademyIsland",
+    ["Judgement"] = "JudgementIsland", ["SoulDominion"] = "SoulDominionIsland", ["Ninja"] = "NinjaIsland",
+    ["Lawless"] = "LawlessIsland", ["Boss"] = "BossIsland", ["Sailor"] = "SailorIsland", ["Valentine"] = "ValentineIsland"
+}
+    
+local function mergeConfig(dst, src)
+    for k, v in pairs(src) do
+        if type(v) == "table" and type(dst[k]) == "table" then mergeConfig(dst[k], v) else dst[k] = v end
+    end
+end
+
+if readfile and isfile and isfolder then
+    if isfile("JomHUB_Configs/JomHubMobile_autoload.txt") then
+        local II11Il1IlII1 = readfile("JomHUB_Configs/JomHubMobile_autoload.txt")
+        if isfile("JomHUB_Configs/"..II11Il1IlII1..".json") then
+            local IIllI111llll, lIIlIIllIll1 = pcall(function() return llllIIllIlll:JSONDecode(readfile("JomHUB_Configs/"..II11Il1IlII1..".json")) end)
+            if IIllI111llll and type(lIIlIIllIll1) == "table" then mergeConfig(ll11IllII11I, lIIlIIllIll1) end
+        end
+    end
+end
+
+local IIllIlIIllII = {}
+local llIllIlIlIII = I11I1ll11I11:WaitForChild("Remotes", 5)
+local II1l11l11llI = llIllIlIlIII and llIllIlIlIII:FindFirstChild("UpdateInventory")
+local ll1llIIll1Il = llIllIlIlIII and llIllIlIlIII:FindFirstChild("RequestInventory")
+
+if II1l11l11llI then
+    II1l11l11llI.OnClientEvent:Connect(function(action, lIIlIIllIll1)
+        if action == "Items" and type(lIIlIIllIll1) == "table" then
+            local Il1II11IIIIl = {}
+            for _, item in ipairs(lIIlIIllIll1) do
+                if type(item) == "table" and item.name then
+                    Il1II11IIIIl[item.name] = item.quantity or 1
+                end
+            end
+            IIllIlIIllII = Il1II11IIIIl
+        end
+    end)
+end
+
+task.spawn(function()
+    while task.wait(10) do
+        if ll1llIIll1Il then pcall(function() ll1llIIll1Il:FireServer() end) end
+    end
+end)
+
+local function getUiParent()
+    local IIllI111llll, IIlll1lIl1lI = pcall(function() return gethui() end)
+    if not IIllI111llll or not IIlll1lIl1lI then IIllI111llll, IIlll1lIl1lI = pcall(function() return IIlIlll1111I end) end
+    if not IIllI111llll or not IIlll1lIl1lI then IIlll1lIl1lI = l1llllIllIll.LocalPlayer:WaitForChild("PlayerGui") end
+    return IIlll1lIl1lI
+end
+
+local l1lIlI11IllI = getUiParent()
+if l1lIlI11IllI:FindFirstChild("JomHubMobile") then
+    l1lIlI11IllI.JomHubMobile:Destroy()
+end
+
+local l1l111llIIl1 = Instance.new("ScreenGui")
+l1l111llIIl1.Name = "JomHubMobile"
+l1l111llIIl1.ResetOnSpawn = false
+l1l111llIIl1.ZIndexBehavior = Enum.ZIndexBehavior.Global
+l1l111llIIl1.Parent = l1lIlI11IllI
+
+-- Mobile Responsive Colors
+local l11ll11ll1Il = {
+    BG = Color3.fromRGB(5, 8, 14),
+    TopBar = Color3.fromRGB(10, 15, 24),
+    TabBG = Color3.fromRGB(8, 12, 18),
+    ElementBG = Color3.fromRGB(15, 20, 30),
+    ElementHover = Color3.fromRGB(25, 35, 50),
+    Accent = Color3.fromRGB(45, 120, 255),
+    Text = Color3.fromRGB(220, 230, 255),
+    Muted = Color3.fromRGB(100, 120, 150)
+}
+
+local function round(IIlll1lIl1lI, radius)
+    local lllIlIl1IIl1 = Instance.new("UICorner")
+    lllIlIl1IIl1.CornerRadius = UDim.new(0, radius)
+    lllIlIl1IIl1.Parent = IIlll1lIl1lI
+end
+
+local function createLabel(IIlll1lIl1lI, text, align, font, size, color)
+    local lI11l1llIl1I = Instance.new("TextLabel")
+    lI11l1llIl1I.BackgroundTransparency = 1
+    lI11l1llIl1I.Text = text
+    lI11l1llIl1I.Font = font
+    lI11l1llIl1I.TextSize = size
+    lI11l1llIl1I.TextColor3 = color
+    lI11l1llIl1I.TextXAlignment = align
+    lI11l1llIl1I.Parent = IIlll1lIl1lI
+    return lI11l1llIl1I
+end
+
+-- Floating Open/Close Button (Touch Friendly)
+local II1l11III111 = Instance.new("TextButton")
+II1l11III111.Size = UDim2.new(0, 50, 0, 50)
+II1l11III111.Position = UDim2.new(1, -65, 0.15, 0)
+II1l11III111.BackgroundColor3 = l11ll11ll1Il.TopBar
+II1l11III111.Text = "JOM"
+II1l11III111.TextColor3 = l11ll11ll1Il.Accent
+II1l11III111.Font = Enum.Font.GothamBold
+II1l11III111.TextSize = 14
+II1l11III111.BorderSizePixel = 0
+II1l11III111.Visible = false
+II1l11III111.Parent = l1l111llIIl1
+local IlII1lll111l = Instance.new("UIStroke")
+IlII1lll111l.Color = l11ll11ll1Il.Accent
+IlII1lll111l.Thickness = 2
+IlII1lll111l.Parent = II1l11III111
+
+-- Make Open Button Draggable
+local IIIlIl1IIlIl, lIII1l11Illl, l11l1Il1lIIl
+II1l11III111.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        IIIlIl1IIlIl = true; lIII1l11Illl = input.Position; l11l1Il1lIIl = II1l11III111.Position
+    end
+end)
+Il1IIl1ll1II.InputChanged:Connect(function(input)
+    if IIIlIl1IIlIl and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local l11IlI1Illll = input.Position - lIII1l11Illl
+        II1l11III111.Position = UDim2.new(l11l1Il1lIIl.X.Scale, l11l1Il1lIIl.X.Offset + l11IlI1Illll.X, l11l1Il1lIIl.Y.Scale, l11l1Il1lIIl.Y.Offset + l11IlI1Illll.Y)
+    end
+end)
+Il1IIl1ll1II.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then IIIlIl1IIlIl = false end
+end)
+
+local lll1l1111IlI = Instance.new("Frame")
+local lI1IllI1lII1 = workspace.CurrentCamera
+local l1lI11Ill1ll = lI1IllI1lII1 and lI1IllI1lII1.ViewportSize or Vector2.new(800, 600)
+local IlllIl111I11 = math.min(math.max(l1lI11Ill1ll.X * 0.75, 300), 560)
+local l1IIlll11lI1 = math.min(math.max(l1lI11Ill1ll.Y * 0.65, 280), 420)
+lll1l1111IlI.Size = UDim2.new(0, IlllIl111I11, 0, l1IIlll11lI1)
+lll1l1111IlI.Position = UDim2.new(0.5, 0, 0.5, 0)
+lll1l1111IlI.AnchorPoint = Vector2.new(0.5, 0.5)
+lll1l1111IlI.BackgroundColor3 = l11ll11ll1Il.BG
+lll1l1111IlI.BackgroundTransparency = 0.15
+lll1l1111IlI.Visible = false
+lll1l1111IlI.ClipsDescendants = true
+lll1l1111IlI.Parent = l1l111llIIl1
+
+local lIlI1IIIII1l = Instance.new("UIStroke")
+lIlI1IIIII1l.Thickness = 2
+lIlI1IIIII1l.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+lIlI1IIIII1l.Parent = lll1l1111IlI
+
+-- Constraints to ensure it doesn't stretch or shrink improperly
+local llllIlll1I1l = Instance.new("UISizeConstraint")
+llllIlll1I1l.MinSize = Vector2.new(280, 260)
+llllIlll1I1l.MaxSize = Vector2.new(560, 420)
+llllIlll1I1l.Parent = lll1l1111IlI
+
+local llI1I1lIll1I = Instance.new("Frame")
+llI1I1lIll1I.Size = UDim2.new(1, 0, 0, 45)
+llI1I1lIll1I.BackgroundColor3 = l11ll11ll1Il.TopBar
+llI1I1lIll1I.BackgroundTransparency = 0.15
+llI1I1lIll1I.Parent = lll1l1111IlI
+local I11Il1I1I11l = createLabel(llI1I1lIll1I, " [ SYSTEM ] JOMHUB", Enum.TextXAlignment.Left, Enum.Font.GothamBold, 14, l11ll11ll1Il.Accent)
+I11Il1I1I11l.Size = UDim2.new(1, -15, 1, 0)
+I11Il1I1I11l.Position = UDim2.new(0, 15, 0, 0)
+
+_G.ActiveRGBToggles = {}
+
+-- Moves RGB loop under the Title definition so the Title string cycles RGB
+task.spawn(function()
+    local I1ll111Il11l = 0
+    while l1l111llIIl1.Parent do
+        I1ll111Il11l = I1ll111Il11l + 0.005
+        if I1ll111Il11l > 1 then I1ll111Il11l = 0 end
+        local IIl11lIll1ll = Color3.fromHSV(I1ll111Il11l, 1, 1)
+        if lIlI1IIIII1l.Parent then lIlI1IIIII1l.Color = IIl11lIll1ll end
+        if IlII1lll111l.Parent then IlII1lll111l.Color = IIl11lIll1ll end
+        if I11Il1I1I11l.Parent then I11Il1I1I11l.TextColor3 = IIl11lIll1ll end
+        for switchFrame, _ in pairs(_G.ActiveRGBToggles) do
+            if switchFrame.Parent then switchFrame.BackgroundColor3 = IIl11lIll1ll
+            else _G.ActiveRGBToggles[switchFrame] = nil end
+        end
+        task.wait(0.03)
+    end
+end)
+
+local lI111llIlllI = Instance.new("ScrollingFrame")
+lI111llIlllI.Size = UDim2.new(1, 0, 0, 40)
+lI111llIlllI.Position = UDim2.new(0, 0, 0, 45)
+lI111llIlllI.BackgroundColor3 = l11ll11ll1Il.TabBG
+lI111llIlllI.ScrollBarThickness = 0
+lI111llIlllI.CanvasSize = UDim2.new(0, 0, 0, 0)
+lI111llIlllI.AutomaticCanvasSize = Enum.AutomaticSize.X
+lI111llIlllI.Parent = lll1l1111IlI
+
+local IlIIlIl11lll = Instance.new("UIListLayout")
+IlIIlIl11lll.FillDirection = Enum.FillDirection.Horizontal
+IlIIlIl11lll.SortOrder = Enum.SortOrder.LayoutOrder
+IlIIlIl11lll.Padding = UDim.new(0, 5)
+IlIIlIl11lll.Parent = lI111llIlllI
+
+local l1lIlIllIll1 = Instance.new("UIPadding")
+l1lIlIllIll1.PaddingLeft = UDim.new(0, 10)
+l1lIlIllIll1.PaddingRight = UDim.new(0, 10)
+l1lIlIllIll1.PaddingTop = UDim.new(0, 5)
+l1lIlIllIll1.PaddingBottom = UDim.new(0, 5)
+l1lIlIllIll1.Parent = lI111llIlllI
+
+local Il1IlI11l111 = Instance.new("Frame")
+Il1IlI11l111.Size = UDim2.new(1, 0, 1, -85)
+Il1IlI11l111.Position = UDim2.new(0, 0, 0, 85)
+Il1IlI11l111.BackgroundTransparency = 1
+Il1IlI11l111.Parent = lll1l1111IlI
+
+II1l11III111.Activated:Connect(function()
+    lll1l1111IlI.Visible = not lll1l1111IlI.Visible
+    II1l11III111.BackgroundTransparency = lll1l1111IlI.Visible and 0.5 or 0
+end)
+
+-- Make Topbar Draggable
+local I1l1l1l1111I, I1l1IIlllIIl, Ill1lIIlI11l
+llI1I1lIll1I.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        I1l1l1l1111I = true; I1l1IIlllIIl = input.Position; Ill1lIIlI11l = lll1l1111IlI.Position
+    end
+end)
+Il1IIl1ll1II.InputChanged:Connect(function(input)
+    if I1l1l1l1111I and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local l11IlI1Illll = input.Position - I1l1IIlllIIl
+        lll1l1111IlI.Position = UDim2.new(Ill1lIIlI11l.X.Scale, Ill1lIIlI11l.X.Offset + l11IlI1Illll.X, Ill1lIIlI11l.Y.Scale, Ill1lIIlI11l.Y.Offset + l11IlI1Illll.Y)
+    end
+end)
+Il1IIl1ll1II.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then I1l1l1l1111I = false end
+end)
+
+lll1l1111IlI:GetPropertyChangedSignal("Position"):Connect(function()
+    if _G.ActiveDropdownContainer and _G.ActiveDropdownContainer.Visible and _G.ActiveDropdownButton then
+        local l1I1IllllII1 = _G.ActiveDropdownButton
+        local llIlIlIIlI11 = _G.ActiveDropdownContainer
+        local l1l1l1I11l11 = llIlIlIIlI11.Size.Y.Offset
+        local l1l1IIl1Il11 = l1I1IllllII1.AbsolutePosition.X
+        local IIlIIllllllI = l1I1IllllII1.AbsolutePosition.Y + l1I1IllllII1.AbsoluteSize.Y
+        if (l1I1IllllII1.AbsolutePosition.Y + l1I1IllllII1.AbsoluteSize.Y + l1l1l1I11l11) > l1l111llIIl1.AbsoluteSize.Y then
+            IIlIIllllllI = l1I1IllllII1.AbsolutePosition.Y - l1l1l1I11l11
+        end
+        llIlIlIIlI11.Position = UDim2.new(0, l1l1IIl1Il11, 0, IIlIIllllllI)
+    end
+end)
+
+-- UI Library Setup
+local lIl1II1llllI = {}
+local l1l11IIIllII = {}
+local Il11I1I1lI11 = nil
+local lllI111IIIIl = nil
+
+function lIl1II1llllI:CreateTab(name)
+    local IIl1lI1l11I1 = Instance.new("TextButton")
+    IIl1lI1l11I1.Size = UDim2.new(0, 100, 1, 0)
+    IIl1lI1l11I1.BackgroundColor3 = l11ll11ll1Il.ElementBG
+    IIl1lI1l11I1.Text = name
+    IIl1lI1l11I1.TextColor3 = l11ll11ll1Il.Muted
+    IIl1lI1l11I1.Font = Enum.Font.GothamSemibold
+    IIl1lI1l11I1.TextSize = 13
+    IIl1lI1l11I1.AutoButtonColor = false
+    IIl1lI1l11I1.Parent = lI111llIlllI
+    round(IIl1lI1l11I1, 6)
+    
+    -- Auto size tab button to fit text
+    IIl1lI1l11I1.Size = UDim2.new(0, IIl1lI1l11I1.TextBounds.X + 24, 1, 0)
+    
+    local II1lIl111I1I = Instance.new("ScrollingFrame")
+    II1lIl111I1I.Size = UDim2.new(1, 0, 1, 0)
+    II1lIl111I1I.BackgroundTransparency = 1
+    II1lIl111I1I.ScrollBarThickness = 2
+    II1lIl111I1I.ScrollBarImageColor3 = l11ll11ll1Il.Accent
+    II1lIl111I1I.CanvasSize = UDim2.new(0, 0, 0, 0)
+    II1lIl111I1I.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    II1lIl111I1I.Visible = false
+    II1lIl111I1I.Parent = Il1IlI11l111
+    
+    local llll11l1lll1 = Instance.new("UIListLayout")
+    llll11l1lll1.SortOrder = Enum.SortOrder.LayoutOrder
+    llll11l1lll1.Padding = UDim.new(0, 8)
+    llll11l1lll1.Parent = II1lIl111I1I
+    
+    local I11111IIll1l = Instance.new("UIPadding")
+    I11111IIll1l.PaddingLeft = UDim.new(0, 12)
+    I11111IIll1l.PaddingRight = UDim.new(0, 12)
+    I11111IIll1l.PaddingTop = UDim.new(0, 12)
+    I11111IIll1l.PaddingBottom = UDim.new(0, 12)
+    I11111IIll1l.Parent = II1lIl111I1I
+    
+    local l1llllIlIlIl = {Btn = IIl1lI1l11I1, Page = II1lIl111I1I}
+    table.insert(l1l11IIIllII, l1llllIlIlIl)
+    
+    IIl1lI1l11I1.Activated:Connect(function()
+        if lllI111IIIIl then lllI111IIIIl.Visible = false; lllI111IIIIl = nil end
+        for _, v in ipairs(l1l11IIIllII) do
+            v.Btn.TextColor3 = l11ll11ll1Il.Muted
+            v.Btn.BackgroundColor3 = l11ll11ll1Il.ElementBG
+            v.Page.Visible = false
+        end
+        IIl1lI1l11I1.TextColor3 = l11ll11ll1Il.Text
+        IIl1lI1l11I1.BackgroundColor3 = l11ll11ll1Il.Accent
+        II1lIl111I1I.Visible = true
+    end)
+    
+    if #l1l11IIIllII == 1 then
+        IIl1lI1l11I1.TextColor3 = l11ll11ll1Il.Text
+        IIl1lI1l11I1.BackgroundColor3 = l11ll11ll1Il.Accent
+        II1lIl111I1I.Visible = true
+    end
+    
+    local Ill11Il11l1I = {}
+    
+    -- Creates a uniformly aligned Section Header
+    function Ill11Il11l1I:CreateSection(title)
+        local II1II1IIIl1l = Instance.new("Frame")
+        II1II1IIIl1l.Size = UDim2.new(1, 0, 0, 25)
+        II1II1IIIl1l.BackgroundTransparency = 1
+        II1II1IIIl1l.Parent = II1lIl111I1I
+        local lI11l1llIl1I = createLabel(II1II1IIIl1l, title, Enum.TextXAlignment.Left, Enum.Font.GothamBold, 12, l11ll11ll1Il.Accent)
+        lI11l1llIl1I.Size = UDim2.new(1, 0, 1, 0)
+    end
+
+    -- 100% Width Mobile Friendly Toggle
+    function Ill11Il11l1I:CreateToggle(title, default, callback)
+        local llIlI1lI1lI1 = default or false
+        local Ill1lIlll1I1 = Instance.new("TextButton")
+        Ill1lIlll1I1.Size = UDim2.new(1, 0, 0, 45) -- Standard touch height
+        Ill1lIlll1I1.BackgroundColor3 = l11ll11ll1Il.ElementBG
+        Ill1lIlll1I1.Text = ""
+        Ill1lIlll1I1.AutoButtonColor = false
+        Ill1lIlll1I1.Parent = II1lIl111I1I
+        
+        local lI11l1llIl1I = createLabel(Ill1lIlll1I1, title, Enum.TextXAlignment.Left, Enum.Font.Gotham, 13, l11ll11ll1Il.Text)
+        lI11l1llIl1I.Size = UDim2.new(1, -60, 1, 0); lI11l1llIl1I.Position = UDim2.new(0, 15, 0, 0)
+        
+        local I11I1lll1I1I = Instance.new("Frame")
+        I11I1lll1I1I.Size = UDim2.new(0, 40, 0, 22)
+        I11I1lll1I1I.AnchorPoint = Vector2.new(1, 0.5)
+        I11I1lll1I1I.Position = UDim2.new(1, -15, 0.5, 0)
+        I11I1lll1I1I.BackgroundColor3 = llIlI1lI1lI1 and l11ll11ll1Il.Accent or l11ll11ll1Il.TopBar
+        I11I1lll1I1I.Parent = Ill1lIlll1I1
+        
+        local IIllIII1l1Il = Instance.new("Frame")
+        IIllIII1l1Il.Size = UDim2.new(0, 16, 0, 16)
+        IIllIII1l1Il.AnchorPoint = Vector2.new(0, 0.5)
+        IIllIII1l1Il.Position = UDim2.new(0, llIlI1lI1lI1 and 21 or 3, 0.5, 0)
+        IIllIII1l1Il.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        IIllIII1l1Il.BorderSizePixel = 0
+        IIllIII1l1Il.Parent = I11I1lll1I1I
+        
+        if llIlI1lI1lI1 then _G.ActiveRGBToggles[I11I1lll1I1I] = true end
+
+        Ill1lIlll1I1.Activated:Connect(function()
+            llIlI1lI1lI1 = not llIlI1lI1lI1
+            if llIlI1lI1lI1 then _G.ActiveRGBToggles[I11I1lll1I1I] = true else _G.ActiveRGBToggles[I11I1lll1I1I] = nil; llIII1I1IIII:Create(I11I1lll1I1I, TweenInfo.new(0.2), {BackgroundColor3 = l11ll11ll1Il.TopBar}):Play() end
+            llIII1I1IIII:Create(IIllIII1l1Il, TweenInfo.new(0.2), {Position = UDim2.new(0, llIlI1lI1lI1 and 21 or 3, 0.5, 0)}):Play()
+            if callback then callback(llIlI1lI1lI1) end
+        end)
+    end
+    
+    -- 100% Width Mobile Friendly Dropdown
+    function Ill11Il11l1I:CreateDropdown(title, list, default, callback)
+        list = list or {}
+        local I1IIl1lIl1ll = default
+        
+        local l1I1IllllII1 = Instance.new("TextButton")
+        l1I1IllllII1.Size = UDim2.new(1, 0, 0, 45)
+        l1I1IllllII1.BackgroundColor3 = l11ll11ll1Il.ElementBG
+        l1I1IllllII1.Text = ""
+        l1I1IllllII1.AutoButtonColor = false
+        l1I1IllllII1.Parent = II1lIl111I1I
+        
+        local lI11l1llIl1I = createLabel(l1I1IllllII1, title .. ": " .. (default or "None"), Enum.TextXAlignment.Left, Enum.Font.Gotham, 13, l11ll11ll1Il.Text)
+        lI11l1llIl1I.Size = UDim2.new(1, -40, 1, 0); lI11l1llIl1I.Position = UDim2.new(0, 15, 0, 0)
+        
+        local I1111llIll1l = createLabel(l1I1IllllII1, "+", Enum.TextXAlignment.Right, Enum.Font.GothamBold, 16, l11ll11ll1Il.Accent)
+        I1111llIll1l.Size = UDim2.new(0, 20, 1, 0); I1111llIll1l.Position = UDim2.new(1, -25, 0, 0)
+
+        local lI11II1l11lI = Instance.new("Frame")
+        lI11II1l11lI.BackgroundColor3 = l11ll11ll1Il.ElementBG
+        lI11II1l11lI.BorderColor3 = l11ll11ll1Il.Accent
+        lI11II1l11lI.BorderSizePixel = 1
+        lI11II1l11lI.Visible = false
+        lI11II1l11lI.ClipsDescendants = true
+        lI11II1l11lI.ZIndex = 100
+        lI11II1l11lI.Parent = l1l111llIIl1
+
+        local ll1I11IIIIl1 = Instance.new("ScrollingFrame")
+        ll1I11IIIIl1.Size = UDim2.new(1, 0, 1, 0)
+        ll1I11IIIIl1.BackgroundTransparency = 1
+        ll1I11IIIIl1.ScrollBarThickness = 3
+        ll1I11IIIIl1.ScrollBarImageColor3 = l11ll11ll1Il.Accent
+        ll1I11IIIIl1.ZIndex = 101
+        ll1I11IIIIl1.CanvasSize = UDim2.new(0, 0, 0, 0)
+        ll1I11IIIIl1.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        ll1I11IIIIl1.Parent = lI11II1l11lI
+        
+        local lIIIl111lll1 = Instance.new("UIListLayout")
+        lIIIl111lll1.SortOrder = Enum.SortOrder.LayoutOrder
+        lIIIl111lll1.Padding = UDim.new(0, 2)
+        lIIIl111lll1.Parent = ll1I11IIIIl1
+
+        local II111IlI1I11 = Instance.new("UIPadding"); II111IlI1I11.PaddingLeft = UDim.new(0, 2); II111IlI1I11.PaddingRight = UDim.new(0, 2); II111IlI1I11.PaddingTop = UDim.new(0, 2); II111IlI1I11.PaddingBottom = UDim.new(0, 2); II111IlI1I11.Parent = ll1I11IIIIl1
+
+        l1I1IllllII1.Activated:Connect(function()
+            local l1llll1I111l = not lI11II1l11lI.Visible
+            if lllI111IIIIl and lllI111IIIIl ~= lI11II1l11lI then lllI111IIIIl.Visible = false end
+            
+            I1111llIll1l.Text = l1llll1I111l and "-" or "+"
+            lI11II1l11lI.Visible = l1llll1I111l
+            lllI111IIIIl = l1llll1I111l and lI11II1l11lI or nil
+
+            if l1llll1I111l then
+                _G.ActiveDropdownButton = l1I1IllllII1
+                _G.ActiveDropdownContainer = lI11II1l11lI
+                local llII1llIIIlI = 35; local I1l1l1111l11 = 4; local llIIll1lIllI = 150
+                local I1Ill1l111l1 = (#list * llII1llIIIlI) + ((#list - 1) * lIIIl111lll1.Padding.Offset) + I1l1l1111l11
+                local l1l1l1I11l11 = math.min(I1Ill1l111l1, llIIll1lIllI)
+
+                lI11II1l11lI.Size = UDim2.new(0, l1I1IllllII1.AbsoluteSize.X, 0, l1l1l1I11l11)
+                local l1l1IIl1Il11 = l1I1IllllII1.AbsolutePosition.X
+                local IIlIIllllllI = l1I1IllllII1.AbsolutePosition.Y + l1I1IllllII1.AbsoluteSize.Y
+                if (l1I1IllllII1.AbsolutePosition.Y + l1I1IllllII1.AbsoluteSize.Y + l1l1l1I11l11) > l1l111llIIl1.AbsoluteSize.Y then
+                    IIlIIllllllI = l1I1IllllII1.AbsolutePosition.Y - l1l1l1I11l11
+                end
+                lI11II1l11lI.Position = UDim2.new(0, l1l1IIl1Il11, 0, IIlIIllllllI)
+            else
+                if _G.ActiveDropdownContainer == lI11II1l11lI then
+                    _G.ActiveDropdownContainer = nil; _G.ActiveDropdownButton = nil
+                end
+            end
+        end)
+        
+        II1lIl111I1I:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+            if lI11II1l11lI.Visible then 
+                lI11II1l11lI.Visible = false; lllI111IIIIl = nil; I1111llIll1l.Text = "+" 
+                if _G.ActiveDropdownContainer == lI11II1l11lI then _G.ActiveDropdownContainer = nil; _G.ActiveDropdownButton = nil end
+            end
+        end)
+        
+        for _, item in ipairs(list) do
+            local IlllII1ll1Il = Instance.new("TextButton")
+            IlllII1ll1Il.Size = UDim2.new(1, 0, 0, 35)
+            IlllII1ll1Il.BackgroundColor3 = l11ll11ll1Il.ElementBG
+            IlllII1ll1Il.Text = "  " .. item
+            IlllII1ll1Il.TextColor3 = l11ll11ll1Il.Muted
+            IlllII1ll1Il.Font = Enum.Font.Gotham
+            IlllII1ll1Il.TextSize = 13
+            IlllII1ll1Il.TextXAlignment = Enum.TextXAlignment.Left
+            IlllII1ll1Il.ZIndex = 102
+            IlllII1ll1Il.BorderSizePixel = 0
+            IlllII1ll1Il.AutoButtonColor = false
+            IlllII1ll1Il.Parent = ll1I11IIIIl1
+
+            IlllII1ll1Il.MouseEnter:Connect(function() IlllII1ll1Il.BackgroundColor3 = l11ll11ll1Il.ElementHover end)
+            IlllII1ll1Il.MouseLeave:Connect(function() IlllII1ll1Il.BackgroundColor3 = l11ll11ll1Il.ElementBG end)
+            
+            IlllII1ll1Il.Activated:Connect(function()
+                if I1IIl1lIl1ll == item then I1IIl1lIl1ll = nil; lI11l1llIl1I.Text = title .. ": None"; if callback then callback(nil) end
+                else I1IIl1lIl1ll = item; lI11l1llIl1I.Text = title .. ": " .. item; if callback then callback(item) end end
+                I1111llIll1l.Text = "+"
+                lI11II1l11lI.Visible = false
+                lllI111IIIIl = nil
+                if _G.ActiveDropdownContainer == lI11II1l11lI then _G.ActiveDropdownContainer = nil; _G.ActiveDropdownButton = nil end
+            end)
+        end
+    end
+    
+    function Ill11Il11l1I:CreateSlider(title, min, max, default, callback)
+        local Il11l1IIlIlI = min or 0
+        local llllllll111I = max or 100
+        local lI11l1IIIlII = default or Il11l1IIlIlI
+        
+        local lll1111lIlll = Instance.new("Frame")
+        lll1111lIlll.Size = UDim2.new(1, 0, 0, 60)
+        lll1111lIlll.BackgroundColor3 = l11ll11ll1Il.ElementBG
+        lll1111lIlll.Parent = II1lIl111I1I
+        
+        local lI11l1llIl1I = createLabel(lll1111lIlll, title .. ": " .. lI11l1IIIlII, Enum.TextXAlignment.Left, Enum.Font.Gotham, 13, l11ll11ll1Il.Text)
+        lI11l1llIl1I.Size = UDim2.new(1, -30, 0, 30); lI11l1llIl1I.Position = UDim2.new(0, 15, 0, 0)
+        
+        local I1I1l1l1l1Il = Instance.new("Frame")
+        I1I1l1l1l1Il.Size = UDim2.new(1, -30, 0, 6)
+        I1I1l1l1l1Il.Position = UDim2.new(0, 15, 0, 38)
+        I1I1l1l1l1Il.BackgroundColor3 = l11ll11ll1Il.TopBar
+        I1I1l1l1l1Il.Parent = lll1111lIlll
+        round(I1I1l1l1l1Il, 3)
+        
+        local II111I1111lI = Instance.new("Frame")
+        local II111111IIII = 0
+        if llllllll111I > Il11l1IIlIlI then
+            II111111IIII = math.clamp((lI11l1IIIlII - Il11l1IIlIlI) / (llllllll111I - Il11l1IIlIlI), 0, 1)
+        end
+        II111I1111lI.Size = UDim2.new(II111111IIII, 0, 1, 0)
+        II111I1111lI.BackgroundColor3 = l11ll11ll1Il.Accent
+        II111I1111lI.Parent = I1I1l1l1l1Il
+        round(II111I1111lI, 3)
+        
+        local l1I1IllllII1 = Instance.new("TextButton")
+        l1I1IllllII1.Size = UDim2.new(1, 0, 1, 20)
+        l1I1IllllII1.Position = UDim2.new(0, 0, 0, -10)
+        l1I1IllllII1.BackgroundTransparency = 1
+        l1I1IllllII1.Text = ""
+        l1I1IllllII1.Parent = I1I1l1l1l1Il
+        
+        local IlII1lllll1l = false
+        l1I1IllllII1.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then IlII1lllll1l = true end end)
+        Il1IIl1ll1II.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then IlII1lllll1l = false end end)
+        Il1IIl1ll1II.InputChanged:Connect(function(i)
+            if IlII1lllll1l and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+                local Ill11lIl11II = math.clamp((i.Position.X - I1I1l1l1l1Il.AbsolutePosition.X) / I1I1l1l1l1Il.AbsoluteSize.X, 0, 1)
+                local llIl1llIlII1 = math.floor(Il11l1IIlIlI + (llllllll111I - Il11l1IIlIlI) * Ill11lIl11II)
+                II111I1111lI.Size = UDim2.new(Ill11lIl11II, 0, 1, 0)
+                lI11l1llIl1I.Text = title .. ": " .. llIl1llIlII1
+                if callback then callback(llIl1llIlII1) end
+            end
+        end)
+    end
+    
+    -- 100% Width Mobile Friendly Multi-Dropdown
+    function Ill11Il11l1I:CreateMultiDropdown(title, list, defaultDict, callback)
+        list = list or {}
+        local II1IIII1lI11 = defaultDict or {}
+        
+        local l1I1IllllII1 = Instance.new("TextButton")
+        l1I1IllllII1.Size = UDim2.new(1, 0, 0, 45)
+        l1I1IllllII1.BackgroundColor3 = l11ll11ll1Il.ElementBG
+        l1I1IllllII1.Text = ""
+        l1I1IllllII1.AutoButtonColor = false
+        l1I1IllllII1.Parent = II1lIl111I1I
+        
+        local lI11l1llIl1I = createLabel(l1I1IllllII1, title, Enum.TextXAlignment.Left, Enum.Font.Gotham, 13, l11ll11ll1Il.Text)
+        lI11l1llIl1I.Size = UDim2.new(1, -40, 1, 0); lI11l1llIl1I.Position = UDim2.new(0, 15, 0, 0)
+        
+        local I1111llIll1l = createLabel(l1I1IllllII1, "+", Enum.TextXAlignment.Right, Enum.Font.GothamBold, 16, l11ll11ll1Il.Accent)
+        I1111llIll1l.Size = UDim2.new(0, 20, 1, 0); I1111llIll1l.Position = UDim2.new(1, -25, 0, 0)
+
+        local lI11II1l11lI = Instance.new("Frame")
+        lI11II1l11lI.BackgroundColor3 = l11ll11ll1Il.ElementBG
+        lI11II1l11lI.BorderColor3 = l11ll11ll1Il.Accent
+        lI11II1l11lI.BorderSizePixel = 1
+        lI11II1l11lI.Visible = false
+        lI11II1l11lI.ClipsDescendants = true
+        lI11II1l11lI.ZIndex = 100
+        lI11II1l11lI.Parent = l1l111llIIl1
+
+        local ll1I11IIIIl1 = Instance.new("ScrollingFrame")
+        ll1I11IIIIl1.Size = UDim2.new(1, 0, 1, 0)
+        ll1I11IIIIl1.BackgroundTransparency = 1
+        ll1I11IIIIl1.ScrollBarThickness = 3
+        ll1I11IIIIl1.ScrollBarImageColor3 = l11ll11ll1Il.Accent
+        ll1I11IIIIl1.ZIndex = 101
+        ll1I11IIIIl1.CanvasSize = UDim2.new(0, 0, 0, 0)
+        ll1I11IIIIl1.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        ll1I11IIIIl1.Parent = lI11II1l11lI
+        
+        local lIIIl111lll1 = Instance.new("UIListLayout")
+        lIIIl111lll1.SortOrder = Enum.SortOrder.LayoutOrder
+        lIIIl111lll1.Padding = UDim.new(0, 2)
+        lIIIl111lll1.Parent = ll1I11IIIIl1
+
+        local II111IlI1I11 = Instance.new("UIPadding"); II111IlI1I11.PaddingLeft = UDim.new(0, 2); II111IlI1I11.PaddingRight = UDim.new(0, 2); II111IlI1I11.PaddingTop = UDim.new(0, 2); II111IlI1I11.PaddingBottom = UDim.new(0, 2); II111IlI1I11.Parent = ll1I11IIIIl1
+
+        l1I1IllllII1.Activated:Connect(function()
+            local l1llll1I111l = not lI11II1l11lI.Visible
+            if lllI111IIIIl and lllI111IIIIl ~= lI11II1l11lI then lllI111IIIIl.Visible = false end
+            
+            I1111llIll1l.Text = l1llll1I111l and "-" or "+"
+            lI11II1l11lI.Visible = l1llll1I111l
+            lllI111IIIIl = l1llll1I111l and lI11II1l11lI or nil
+
+            if l1llll1I111l then
+                _G.ActiveDropdownButton = l1I1IllllII1
+                _G.ActiveDropdownContainer = lI11II1l11lI
+                local llII1llIIIlI = 35; local I1l1l1111l11 = 4; local llIIll1lIllI = 150
+                local I1Ill1l111l1 = (#list * llII1llIIIlI) + ((#list - 1) * lIIIl111lll1.Padding.Offset) + I1l1l1111l11
+                local l1l1l1I11l11 = math.min(I1Ill1l111l1, llIIll1lIllI)
+
+                lI11II1l11lI.Size = UDim2.new(0, l1I1IllllII1.AbsoluteSize.X, 0, l1l1l1I11l11)
+                local l1l1IIl1Il11 = l1I1IllllII1.AbsolutePosition.X
+                local IIlIIllllllI = l1I1IllllII1.AbsolutePosition.Y + l1I1IllllII1.AbsoluteSize.Y
+                if (l1I1IllllII1.AbsolutePosition.Y + l1I1IllllII1.AbsoluteSize.Y + l1l1l1I11l11) > l1l111llIIl1.AbsoluteSize.Y then
+                    IIlIIllllllI = l1I1IllllII1.AbsolutePosition.Y - l1l1l1I11l11
+                end
+                lI11II1l11lI.Position = UDim2.new(0, l1l1IIl1Il11, 0, IIlIIllllllI)
+            else
+                if _G.ActiveDropdownContainer == lI11II1l11lI then
+                    _G.ActiveDropdownContainer = nil; _G.ActiveDropdownButton = nil
+                end
+            end
+        end)
+        
+        II1lIl111I1I:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+            if lI11II1l11lI.Visible then 
+                lI11II1l11lI.Visible = false; lllI111IIIIl = nil; I1111llIll1l.Text = "+" 
+                if _G.ActiveDropdownContainer == lI11II1l11lI then _G.ActiveDropdownContainer = nil; _G.ActiveDropdownButton = nil end
+            end
+        end)
+        
+        local function updateLabel()
+            local l1l1I1IlIl1l = 0; for k, v in pairs(II1IIII1lI11) do if v then l1l1I1IlIl1l = l1l1I1IlIl1l + 1 end end; lI11l1llIl1I.Text = title .. " (" .. l1l1I1IlIl1l .. ")"
+        end
+        
+        for _, item in ipairs(list) do
+            local IlllII1ll1Il = Instance.new("TextButton")
+            IlllII1ll1Il.Size = UDim2.new(1, 0, 0, 35)
+            IlllII1ll1Il.BackgroundColor3 = l11ll11ll1Il.ElementBG
+            IlllII1ll1Il.Text = "  " .. item .. (II1IIII1lI11[item] and " [ON]" or ""); IlllII1ll1Il.TextColor3 = II1IIII1lI11[item] and l11ll11ll1Il.Accent or l11ll11ll1Il.Muted; IlllII1ll1Il.Font = Enum.Font.Gotham; IlllII1ll1Il.TextSize = 13; IlllII1ll1Il.TextXAlignment = Enum.TextXAlignment.Left; IlllII1ll1Il.ZIndex = 102; IlllII1ll1Il.BorderSizePixel = 0; IlllII1ll1Il.AutoButtonColor = false; IlllII1ll1Il.Parent = ll1I11IIIIl1
+            IlllII1ll1Il.MouseEnter:Connect(function() IlllII1ll1Il.BackgroundColor3 = l11ll11ll1Il.ElementHover end)
+            IlllII1ll1Il.MouseLeave:Connect(function() IlllII1ll1Il.BackgroundColor3 = l11ll11ll1Il.ElementBG end)
+            
+            IlllII1ll1Il.Activated:Connect(function()
+                II1IIII1lI11[item] = not II1IIII1lI11[item]; IlllII1ll1Il.Text = "  " .. item .. (II1IIII1lI11[item] and " [ON]" or ""); IlllII1ll1Il.TextColor3 = II1IIII1lI11[item] and l11ll11ll1Il.Accent or l11ll11ll1Il.Muted; updateLabel(); if callback then callback(II1IIII1lI11) end
+            end)
+        end
+        updateLabel()
+    end
+
+    function Ill11Il11l1I:CreateTextBox(title, placeholder, callback)
+        local l1I1IllllII1 = Instance.new("Frame")
+        l1I1IllllII1.Size = UDim2.new(1, 0, 0, 45)
+        l1I1IllllII1.BackgroundColor3 = l11ll11ll1Il.ElementBG
+        l1I1IllllII1.Parent = II1lIl111I1I
+        local lI11l1llIl1I = createLabel(l1I1IllllII1, title, Enum.TextXAlignment.Left, Enum.Font.Gotham, 13, l11ll11ll1Il.Text)
+        lI11l1llIl1I.Size = UDim2.new(0.5, -15, 1, 0); lI11l1llIl1I.Position = UDim2.new(0, 15, 0, 0)
+        local IIllIII1l1Il = Instance.new("TextBox")
+        IIllIII1l1Il.Size = UDim2.new(0.5, -15, 0.7, 0); IIllIII1l1Il.Position = UDim2.new(0.5, 0, 0.15, 0)
+        IIllIII1l1Il.BackgroundColor3 = l11ll11ll1Il.TopBar; IIllIII1l1Il.TextColor3 = l11ll11ll1Il.Text; IIllIII1l1Il.PlaceholderText = placeholder
+        IIllIII1l1Il.Font = Enum.Font.Gotham; IIllIII1l1Il.TextSize = 13; IIllIII1l1Il.Parent = l1I1IllllII1
+        round(IIllIII1l1Il, 4)
+        IIllIII1l1Il.FocusLost:Connect(function() if callback then callback(IIllIII1l1Il.Text) end end)
+        return IIllIII1l1Il
+    end
+
+    function Ill11Il11l1I:CreateLabel(title, color)
+        local l1I1IllllII1 = Instance.new("Frame")
+        l1I1IllllII1.Size = UDim2.new(1, 0, 0, 30)
+        l1I1IllllII1.BackgroundColor3 = l11ll11ll1Il.ElementBG
+        l1I1IllllII1.BackgroundTransparency = 1
+        l1I1IllllII1.Parent = II1lIl111I1I
+        local lI11l1llIl1I = createLabel(l1I1IllllII1, title, Enum.TextXAlignment.Center, Enum.Font.GothamBold, 13, color or l11ll11ll1Il.Accent)
+        lI11l1llIl1I.Size = UDim2.new(1, 0, 1, 0)
+        return lI11l1llIl1I
+    end
+
+    function Ill11Il11l1I:CreateButton(title, callback)
+        local l1I1IllllII1 = Instance.new("TextButton")
+        l1I1IllllII1.Size = UDim2.new(1, 0, 0, 45)
+        l1I1IllllII1.BackgroundColor3 = l11ll11ll1Il.ElementBG
+        l1I1IllllII1.Text = ""
+        l1I1IllllII1.AutoButtonColor = false
+        l1I1IllllII1.Parent = II1lIl111I1I
+        
+        local lI11l1llIl1I = createLabel(l1I1IllllII1, title, Enum.TextXAlignment.Center, Enum.Font.GothamBold, 13, l11ll11ll1Il.Text)
+        lI11l1llIl1I.Size = UDim2.new(1, 0, 1, 0)
+        
+        l1I1IllllII1.MouseEnter:Connect(function() l1I1IllllII1.BackgroundColor3 = l11ll11ll1Il.ElementHover end)
+        l1I1IllllII1.MouseLeave:Connect(function() l1I1IllllII1.BackgroundColor3 = l11ll11ll1Il.ElementBG end)
+        
+        l1I1IllllII1.Activated:Connect(function()
+            llIII1I1IIII:Create(l1I1IllllII1, TweenInfo.new(0.1), {BackgroundColor3 = l11ll11ll1Il.Accent}):Play()
+            task.delay(0.1, function() llIII1I1IIII:Create(l1I1IllllII1, TweenInfo.new(0.1), {BackgroundColor3 = l11ll11ll1Il.ElementHover}):Play() end)
+            if callback then callback() end
+        end)
+        return l1I1IllllII1
+    end
+
+    return Ill11Il11l1I
+end
+
+-- =========================================================
+-- START BUILDING YOUR UI HERE
+-- =========================================================
+
+local Ill1IlIllll1 = {"AizenBoss", "AlucardBoss", "AnosBoss", "AtomicBoss", "BlessedMaidenBoss", "EscanorBoss", "GilgameshBoss", "GojoBoss", "IchigoBoss", "JinwooBoss", "MadokaBoss", "QinShiBoss", "RagnaBoss", "RimuruBoss", "SaberAlterBoss", "SaberBoss", "ShadowBoss", "ShadowMonarchBoss", "StrongestinHistoryBoss", "StrongestofTodayBoss", "StrongestShinobiBoss", "SukunaBoss", "TrueAizenBoss", "YamatoBoss", "YujiBoss"}
+
+local llI11Illl1II = {
+    ["Wood"] = "AutoLevel", ["Common Chest"] = "AutoLevel",
+    ["Energy Core"] = "YujiBoss", ["Haki Color Reroll"] = "AllBosses", ["Iron"] = "AutoLevel", ["Rare Chest"] = "AutoLevel",
+    ["Abyss Edge"] = "JinwooBoss", ["Awakened Cursed Finger"] = "StrongestinHistoryBoss", ["Black Frost"] = "RagnaBoss",
+    ["Boss Ticket"] = "AllBosses", ["Broken Sword"] = "AutoLevel", ["Chrysalis Sigil"] = "AllBosses", ["Cursed Finger"] = "SukunaBoss", 
+    ["Dark Grail"] = "AllBosses", ["Divine Grail"] = "AllBosses", ["Divine Fragment"] = "MadokaBoss", ["Dungeon Key"] = "AllBosses", ["Epic Chest"] = "AutoLevel", 
+    ["Flash Impact"] = "YujiBoss", ["Fusion Ring"] = "TrueAizenBoss", ["Heart"] = "MadokaBoss", ["Illusion Prism"] = "AizenBoss",
+    ["Limitless Key"] = "GojoBoss", ["Limitless Ring"] = "GojoBoss", ["Malevolent Key"] = "SukunaBoss", 
+    ["Mirage Pen"] = "AizenBoss", ["Monarch Core"] = "ShadowMonarchBoss", ["Morgan Remnant"] = "SaberAlterBoss", ["Obsidian"] = "AutoLevel", 
+    ["Race Reroll"] = "AllBosses", ["Reversal Pulse"] = "StrongestofTodayBoss", ["Sage Pulse"] = "RimuruBoss", 
+    ["Slime Shard"] = "Slime", ["Soul Fragment"] = "IchigoBoss", ["Tempest Relic"] = "AllBosses", ["Throne Remnant"] = "GilgameshBoss", ["Tide Remnant"] = "BlessedMaidenBoss",
+    ["Trait Reroll"] = "AllBosses", ["Umbral Capsule"] = "ShadowBoss", ["Vessel Ring"] = "StrongestinHistoryBoss",
+    ["Void Fragment"] = "GojoBoss", ["Worthiness Fragment"] = "Hollow", ["Wyrm Brand"] = "RagnaBoss",
+    ["Alter Essence"] = "SaberAlterBoss", ["Ancient Shard"] = "GilgameshBoss", ["Blue Singularity"] = "StrongestofTodayBoss", ["Calamity Seal"] = "AutoLevel", 
+    ["Clan Reroll"] = "AutoLevel", ["Cursed Talisman"] = "Curse", ["Dark Ring"] = "JinwooBoss", 
+    ["Dismantle Fang"] = "SukunaBoss", ["Divergent Pulse"] = "YujiBoss", ["Divinity Essence"] = "TrueAizenBoss", ["Energy Shard"] = "StrongSorcerer", ["Gale Essence"] = "BlessedMaidenBoss", 
+    ["Golden Essence"] = "GilgameshBoss", ["Infinity Core"] = "GojoBoss", ["Jade Tablet"] = "QinShiBoss", 
+    ["Legendary Chest"] = "AutoLevel", ["Malevolent Soul"] = "StrongestinHistoryBoss", ["Monarch Essence"] = "ShadowMonarchBoss", 
+    ["Mythril"] = "AutoLevel", ["Radiant Core"] = "MadokaBoss", ["Reiatsu Core"] = "AizenBoss", 
+    ["Sacred Bow"] = "MadokaBoss", ["Shadow Essence"] = "ShadowMonarchBoss", ["Silver Requiem"] = "RagnaBoss", 
+    ["Six Eye"] = "StrongestofTodayBoss", ["Slime Remnant"] = "RimuruBoss", ["Soul Amulet"] = "AlucardBoss", 
+    ["Spiritual Core"] = "IchigoBoss", ["Tempest Seal"] = "RimuruBoss", ["Void Seed"] = "ShadowBoss",
+    ["Adamantite"] = "Hollow", ["Aero Core"] = "BlessedMaidenBoss", ["Alter Armor"] = "SaberAlterBoss", ["Atomic Core"] = "ShadowBoss", ["Blood Ring"] = "AlucardBoss", 
+    ["Casull"] = "AlucardBoss", ["Celestial Mark"] = "BlessedMaidenBoss", ["Conqueror Fragment"] = "AutoLevel", ["Corrupt Crown"] = "SaberAlterBoss", ["Corruption Core"] = "SaberAlterBoss", ["Crimson Heart"] = "SukunaBoss", 
+    ["Cursed Flesh"] = "StrongestinHistoryBoss", ["Evolution Fragment"] = "TrueAizenBoss", ["Gilgamesh Armor"] = "GilgameshBoss", ["Hogyoku Fragment"] = "AizenBoss", ["Imperial Seal"] = "QinShiBoss", 
+    ["Infinity Essence"] = "StrongestofTodayBoss", ["Kamish Dagger"] = "ShadowMonarchBoss", ["Maiden Outfit"] = "BlessedMaidenBoss", ["Manipulator Outfit"] = "TrueAizenBoss", ["Mythical Chest"] = "AutoLevel", 
+    ["Phantasm Core"] = "GilgameshBoss", ["Pink Gem"] = "MadokaBoss", ["Shadow Crystal"] = "ShadowMonarchBoss", 
+    ["Shadow Heart"] = "JinwooBoss", ["Slime Core"] = "RimuruBoss", ["Soul Flame"] = "IchigoBoss", ["Transcendent Core"] = "TrueAizenBoss",
+    ["Aura Crate"] = {"StrongestShinobiBoss", "YamatoBoss", "MadokaBoss", "AizenBoss", "AlucardBoss", "ArenaFighter", "Ninja", "Quincy"},
+    ["Cosmetic Crate"] = {"StrongestShinobiBoss", "YamatoBoss", "MadokaBoss", "AizenBoss", "AlucardBoss", "ArenaFighter", "Ninja", "Quincy"},
+    ["Secret Chest"] = "AutoLevel"
+}
+
+local IIl1l111IlIl = {
+    ["Collector"] = { type = "ItemDrops", amount = 200 }, ["Hoarder"] = { type = "ItemDrops", amount = 1000 }, ["Treasure Hunter"] = { type = "ItemDrops", amount = 3000 }, ["Golden Tyrant"] = { type = "ItemDrops", amount = 10000 },
+    ["Lucky Novice"] = { type = "BossKills", amount = 10 }, ["Fortune Seeker"] = { type = "BossKills", amount = 25 }, ["Lucky Star"] = { type = "BossKills", amount = 75 }, ["Blessed One"] = { type = "BossKills", amount = 250 }, ["The Chosen One"] = { type = "BossKills", amount = 500 }, ["Blessed Sovereign"] = { type = "BossKills", amount = 1250 }, ["Destiny Marked"] = { type = "BossKills", amount = 2500 }, ["Celestial Favor"] = { type = "BossKills", amount = 5000 },
+    ["Blade Master"] = { type = "Boss", name = "SaberBoss" }, ["Honored One"] = { type = "Boss", name = "GojoBoss" }, ["Curse King"] = { type = "Boss", name = "SukunaBoss" }, ["Shadow Monarch"] = { type = "Boss", name = "JinwooBoss" }, ["Manipulator"] = { type = "Boss", name = "AizenBoss" }, ["King of Beginning"] = { type = "Boss", name = "QinShiBoss" }, ["Living Weapon"] = { type = "Boss", name = "YujiBoss" }, ["Eminence in Shadow"] = { type = "Boss", name = "ShadowBoss" }, ["Vampire King"] = { type = "Boss", name = "AlucardBoss" }, ["Soul Reaper"] = { type = "Boss", name = "IchigoBoss" }, ["Strongest Sorcerer"] = { type = "Boss", name = "StrongestofTodayBoss" }, ["Disgraced One"] = { type = "Boss", name = "StrongestinHistoryBoss" }, ["Demon Lord"] = { type = "Boss", name = "RimuruBoss" }, ["Golden King"] = { type = "Boss", name = "GilgameshBoss" }, ["Demon King"] = { type = "Boss", name = "ShadowMonarchBoss" }, ["King of Shadows"] = { type = "Boss", name = "ShadowMonarchBoss" },
+    ["The One"] = { type = "Boss", name = "EscanorBoss" }, ["Blade Sovereign"] = { type = "Boss", name = "YamatoBoss" }, ["Astral Empress"] = { type = "Boss", name = "BlessedMaidenBoss" }, ["Transcendent Being"] = { type = "Boss", name = "TrueAizenBoss" }, ["Corrupt Tyrant"] = { type = "Boss", name = "SaberAlterBoss" }, ["Battlefield Warlord"] = { type = "Boss", name = "StrongestShinobiBoss" }, ["Eminence Incarnate"] = { type = "Boss", name = "AtomicBoss" },
+    ["Void Empress"] = { type = "Dungeon", name = "InfiniteTower" }
+}
+
+local IlIllllIIllI = {
+    ["SaberBoss"] = { ["Boss Key"] = 1 }, ["QinShiBoss"] = { ["Boss Key"] = 3 }, ["IchigoBoss"] = { ["Boss Key"] = 5 }, ["GilgameshBoss"] = { ["Divine Grail"] = 1 }, ["RimuruBoss"] = { ["Slime Key"] = 1 }, ["AnosBoss"] = { ["Calamity Seal"] = 1 }, ["StrongestofTodayBoss"] = { ["Limitless Key"] = 1 }, ["StrongestinHistoryBoss"] = { ["Malevolent Key"] = 1 }, ["BlessedMaidenBoss"] = { ["Tempest Relic"] = 1 }, ["TrueAizenBoss"] = { ["Chrysalis Sigil"] = 1 }, ["SaberAlterBoss"] = { ["Dark Grail"] = 1 }, ["AtomicBoss"] = { ["Atomic Omen"] = 1}
+}
+
+
+local function saveConfig(name, llIlI1lI1lI1)
+    if writefile then
+        if not isfolder("JomHUB_Configs") then pcall(makefolder, "JomHUB_Configs") end
+        if llIlI1lI1lI1 then
+            local IlI1IIlIIIlI, IlIlIlI1111l = pcall(function() return llllIIllIlll:JSONEncode(ll11IllII11I) end)
+            if IlI1IIlIIIlI then pcall(writefile, "JomHUB_Configs/"..name..".json", IlIlIlI1111l) end
+            pcall(writefile, "JomHUB_Configs/JomHubMobile_autoload.txt", name)
+        else
+            pcall(writefile, "JomHUB_Configs/JomHubMobile_autoload.txt", "")
+        end
+    end
+end
+
+local Il11111111lI = lIl1II1llllI:CreateTab("Main")
+Il11111111lI:CreateSection("General Settings")
+Il11111111lI:CreateDropdown("Farm Position", {"Above", "Behind"}, ll11IllII11I.farmPos, function(llIl1llIlII1) ll11IllII11I.farmPos = llIl1llIlII1 end)
+Il11111111lI:CreateSlider("Distance", 0, 10, ll11IllII11I.farmDistance, function(llIl1llIlII1) ll11IllII11I.farmDistance = llIl1llIlII1 end)
+local lIl1I1lIlIlI = {"Thief", "ThiefBoss", "Monkey", "MonkeyBoss", "DesertBandit", "DesertBoss", "FrostRogue", "SnowBoss", "Sorcerer", "PandaMiniBoss", "Hollow", "StrongSorcerer", "Curse", "Slime", "AcademyTeacher", "Swordsman", "Quincy", "Ninja", "ArenaFighter"}
+Il11111111lI:CreateDropdown("Select Mob", lIl1I1lIlIlI, ll11IllII11I.selectedMob, function(llIl1llIlII1) ll11IllII11I.selectedMob = llIl1llIlII1 end)
+Il11111111lI:CreateToggle("Enable Auto Farm Mob", ll11IllII11I.AutoFarmActive, function(llIl1llIlII1) ll11IllII11I.AutoFarmActive = llIl1llIlII1; saveConfig("AutoFarmMob", llIl1llIlII1) end)
+
+Il11111111lI:CreateSection("Weapons Setup")
+Il11111111lI:CreateToggle("Auto Equip Melee", ll11IllII11I.autoMelee, function(llIl1llIlII1) ll11IllII11I.autoMelee = llIl1llIlII1 end)
+Il11111111lI:CreateToggle("Auto Equip Sword", ll11IllII11I.autoSword, function(llIl1llIlII1) ll11IllII11I.autoSword = llIl1llIlII1 end)
+Il11111111lI:CreateToggle("Auto Equip Fruit", ll11IllII11I.autoFruit, function(llIl1llIlII1) ll11IllII11I.autoFruit = llIl1llIlII1 end)
+
+local IIII1II1l1lI = lIl1II1llllI:CreateTab("COMBO")
+IIII1II1l1lI:CreateSection("Melee Skills")
+IIII1II1l1lI:CreateMultiDropdown("Auto Melee Skills", {"Skill Z", "Skill X", "Skill C", "Skill V", "Skill F"}, ll11IllII11I.autoMeleeSkills, function(llIl1llIlII1) ll11IllII11I.autoMeleeSkills = llIl1llIlII1 end)
+IIII1II1l1lI:CreateSection("Sword Skills")
+IIII1II1l1lI:CreateMultiDropdown("Auto Sword Skills", {"Skill Z", "Skill X", "Skill C", "Skill V", "Skill F"}, ll11IllII11I.autoSwordSkills, function(llIl1llIlII1) ll11IllII11I.autoSwordSkills = llIl1llIlII1 end)
+IIII1II1l1lI:CreateSection("Fruit Skills")
+IIII1II1l1lI:CreateMultiDropdown("Auto Fruit Skills", {"Skill Z", "Skill X", "Skill C", "Skill V", "Skill F"}, ll11IllII11I.autoFruitSkills, function(llIl1llIlII1) ll11IllII11I.autoFruitSkills = llIl1llIlII1 end)
+
+local IIl1Il1lIl1l = lIl1II1llllI:CreateTab("FARM")
+IIl1Il1lIl1l:CreateSection("Auto Level")
+IIl1Il1lIl1l:CreateToggle("Enable Auto Level", ll11IllII11I.AutoLevelActive, function(llIl1llIlII1) ll11IllII11I.AutoLevelActive = llIl1llIlII1; saveConfig("AutoLevel", llIl1llIlII1) end)
+IIl1Il1lIl1l:CreateSection("Auto Farm Title")
+local IlIIIl1Il11l = {"Collector", "Hoarder", "Treasure Hunter", "Golden Tyrant", "Lucky Novice", "Fortune Seeker", "Lucky Star", "Blessed One", "The Chosen One", "Blessed Sovereign", "Destiny Marked", "Celestial Favor", "Blade Master", "Honored One", "Curse King", "Shadow Monarch", "Manipulator", "King of Beginning", "Living Weapon", "Eminence in Shadow", "Vampire King", "Soul Reaper", "Strongest Sorcerer", "Disgraced One", "Demon Lord", "Golden King", "Demon King", "King of Shadows", "The One", "Blade Sovereign", "Astral Empress", "Transcendent Being", "Corrupt Tyrant", "Battlefield Warlord", "Eminence Incarnate", "Void Empress"}
+IIl1Il1lIl1l:CreateDropdown("Select Title", IlIIIl1Il11l, ll11IllII11I.selectedTitle, function(llIl1llIlII1) ll11IllII11I.selectedTitle = llIl1llIlII1 end)
+IIl1Il1lIl1l:CreateToggle("Auto Farm Title", ll11IllII11I.autoFarmTitle, function(llIl1llIlII1) ll11IllII11I.autoFarmTitle = llIl1llIlII1; saveConfig("AutoFarmTitle", llIl1llIlII1) end)
+IIl1Il1lIl1l:CreateToggle("Hop If No Boss", ll11IllII11I.hopForTitle, function(llIl1llIlII1) ll11IllII11I.hopForTitle = llIl1llIlII1; saveConfig("AutoFarmTitle", ll11IllII11I.autoFarmTitle) end)
+
+IIl1Il1lIl1l:CreateSection("Auto Farm Items")
+IIl1Il1lIl1l:CreateMultiDropdown("Common", {"Wood", "Common Chest"}, ll11IllII11I.farmCommon, function(llIl1llIlII1) ll11IllII11I.farmCommon = llIl1llIlII1 end)
+IIl1Il1lIl1l:CreateMultiDropdown("Rare", {"Energy Core", "Iron", "Rare Chest", "Haki Color Reroll"}, ll11IllII11I.farmRare, function(llIl1llIlII1) ll11IllII11I.farmRare = llIl1llIlII1 end)
+IIl1Il1lIl1l:CreateMultiDropdown("Epic", {"Abyss Edge", "Awakened Cursed Finger", "Black Frost", "Boss Key", "Boss Ticket", "Broken Sword", "Cursed Finger", "Divine Fragment", "Dungeon Key", "Dungeon Token", "Epic Chest", "Flash Impact", "Heart", "Illusion Prism", "Limitless Key", "Limitless Ring", "Malevolent Key", "Mirage Pen", "Monarch Core", "Obsidian", "Race Reroll", "Reversal Pulse", "Sage Pulse", "Slime Shard", "Soul Fragment", "Throne Remnant", "Trait Reroll", "Umbral Capsule", "Vessel Ring", "Void Fragment", "Worthiness Fragment", "Wyrm Brand"}, ll11IllII11I.farmEpic, function(llIl1llIlII1) ll11IllII11I.farmEpic = llIl1llIlII1 end)
+IIl1Il1lIl1l:CreateMultiDropdown("Legendary", {"Ancient Shard", "Blue Singularity", "Calamity Seal", "Clan Reroll", "Cursed Talisman", "Dark Ring", "Dismantle Fang", "Divergent Pulse", "Energy Shard", "Golden Essence", "Infinity Core", "Jade Tablet", "Legendary Chest", "Malevolent Soul", "Monarch Essence", "Mythril", "Radiant Core", "Reiatsu Core", "Sacred Bow", "Shadow Essence", "Silver Requiem", "Six Eye", "Slime Remnant", "Soul Amulet", "Spiritual Core", "Tempest Seal", "Void Seed"}, ll11IllII11I.farmLegendary, function(llIl1llIlII1) ll11IllII11I.farmLegendary = llIl1llIlII1 end)
+IIl1Il1lIl1l:CreateMultiDropdown("Mythical", {"Adamantite", "Atomic Core", "Blood Ring", "Casull", "Conqueror Fragment", "Crimson Heart", "Cursed Flesh", "Imperial Seal", "Infinity Essence", "Kamish Dagger", "Mythical Chest", "Phantasm Core", "Pink Gem", "Shadow Crystal", "Shadow Heart", "Slime Core", "Soul Flame"}, ll11IllII11I.farmMythical, function(llIl1llIlII1) ll11IllII11I.farmMythical = llIl1llIlII1 end)
+IIl1Il1lIl1l:CreateMultiDropdown("Secret", {"Aura Crate", "Cosmetic Crate", "Secret Chest"}, ll11IllII11I.farmSecret, function(llIl1llIlII1) ll11IllII11I.farmSecret = llIl1llIlII1 end)
+IIl1Il1lIl1l:CreateToggle("Auto Farm Items", ll11IllII11I.autoFarmItems, function(llIl1llIlII1) ll11IllII11I.autoFarmItems = llIl1llIlII1; saveConfig("AutoFarmItems", llIl1llIlII1) end)
+IIl1Il1lIl1l:CreateSlider("Switch Time (Sec)", 10, 600, ll11IllII11I.itemFarmDuration, function(llIl1llIlII1) ll11IllII11I.itemFarmDuration = llIl1llIlII1 end)
+
+local l11l1l111I11 = lIl1II1llllI:CreateTab("BOSS")
+l11l1l111I11:CreateSection("Boss Hunt")
+
+l11l1l111I11:CreateDropdown("Select Boss", Ill1IlIllll1, "None", function(llIl1llIlII1)
+    ll11IllII11I.selectedBoss = llIl1llIlII1
+    print("Selected Boss:", llIl1llIlII1)
+end)
+
+l11l1l111I11:CreateToggle("Auto Kill Boss", ll11IllII11I.AutoBossActive, function(llIl1llIlII1)
+    ll11IllII11I.AutoBossActive = llIl1llIlII1
+    print("Auto Boss set to:", llIl1llIlII1)
+    saveConfig("AutoBoss", llIl1llIlII1)
+end)
+l11l1l111I11:CreateToggle("Auto Kill All Bosses", ll11IllII11I.AutoAllBossActive, function(llIl1llIlII1)
+    ll11IllII11I.AutoAllBossActive = llIl1llIlII1
+    print("Auto All Bosses set to:", llIl1llIlII1)
+    saveConfig("AutoAllBosses", llIl1llIlII1)
+end)
+l11l1l111I11:CreateToggle("Auto Hop (All Bosses)", ll11IllII11I.autoHopAllBosses, function(llIl1llIlII1)
+    ll11IllII11I.autoHopAllBosses = llIl1llIlII1
+    saveConfig("AutoHopAllBosses", llIl1llIlII1)
+end)
+
+l11l1l111I11:CreateSection("Auto Pity System")
+local I111I1l11Ill = {"AtomicBoss", "TrueAizenBoss", "AnosBoss", "RimuruBoss", "StrongestofTodayBoss", "StrongestinHistoryBoss", "SaberBoss", "QinShiBoss", "IchigoBoss", "GilgameshBoss", "BlessedMaidenBoss", "SaberAlterBoss"}
+l11l1l111I11:CreateMultiDropdown("1. Target Boss:", I111I1l11Ill, ll11IllII11I.pityBuilderBosses, function(llIl1llIlII1) ll11IllII11I.pityBuilderBosses = llIl1llIlII1 end)
+l11l1l111I11:CreateDropdown("2. Pity Target", Ill1IlIllll1, ll11IllII11I.pitySummonBoss, function(llIl1llIlII1) ll11IllII11I.pitySummonBoss = llIl1llIlII1 end)
+l11l1l111I11:CreateDropdown("3. Difficulty", {"Normal", "Medium", "Hard", "Extreme"}, ll11IllII11I.pitySummonDiff, function(llIl1llIlII1) ll11IllII11I.pitySummonDiff = llIl1llIlII1 end)
+lIl1lIllllII = l11l1l111I11:CreateLabel("Current Pity: " .. (_G.JomHub_BossPity or 0) .. "/25", l11ll11ll1Il.Accent)
+l11l1l111I11:CreateToggle("Start Auto Pity", ll11IllII11I.autoSummonPity, function(llIl1llIlII1) 
+    ll11IllII11I.autoSummonPity = llIl1llIlII1 
+    saveConfig("AutoPity", llIl1llIlII1)
+    if not llIl1llIlII1 and not ll11IllII11I.autoHopPity then updatePity(0) end
+end)
+l11l1l111I11:CreateToggle("START FULLY AUTOMATED PITY (HOP)", ll11IllII11I.autoHopPity, function(llIl1llIlII1) 
+    ll11IllII11I.autoHopPity = llIl1llIlII1 
+    saveConfig("AutoHopPity", llIl1llIlII1)
+    if not llIl1llIlII1 and not ll11IllII11I.autoSummonPity then updatePity(0) end
+end)
+
+local ll1ll1l111II = lIl1II1llllI:CreateTab("DUNGEON")
+ll1ll1l111II:CreateSection("Dungeon Settings")
+ll1ll1l111II:CreateDropdown("Dungeon Type", {"CidDungeon", "RuneDungeon", "DoubleDungeon", "BossRush"}, ll11IllII11I.dungeonType, function(llIl1llIlII1) ll11IllII11I.dungeonType = llIl1llIlII1 end)
+ll1ll1l111II:CreateDropdown("Difficulty", {"Easy", "Medium", "Hard", "Extreme"}, ll11IllII11I.dungeonDiff, function(llIl1llIlII1) ll11IllII11I.dungeonDiff = llIl1llIlII1 end)
+ll1ll1l111II:CreateDropdown("Dungeon Pos", {"Above", "Behind"}, ll11IllII11I.dungeonPos, function(llIl1llIlII1) ll11IllII11I.dungeonPos = llIl1llIlII1 end)
+ll1ll1l111II:CreateToggle("Auto Dungeon", ll11IllII11I.autoDungeon, function(llIl1llIlII1) 
+    ll11IllII11I.autoDungeon = llIl1llIlII1 
+    saveConfig("SailorPieceMobile_Dungeon", llIl1llIlII1)
+end)
+
+ll1ll1l111II:CreateSection("Infinite Tower")
+ll1ll1l111II:CreateDropdown("Tower Pos", {"Above", "Behind"}, ll11IllII11I.infiniteTowerPos, function(llIl1llIlII1) ll11IllII11I.infiniteTowerPos = llIl1llIlII1 end)
+ll1ll1l111II:CreateToggle("Auto Infinite Tower", ll11IllII11I.autoInfiniteTower, function(llIl1llIlII1) 
+    ll11IllII11I.autoInfiniteTower = llIl1llIlII1 
+    saveConfig("SailorPieceMobile_InfiniteTower", llIl1llIlII1)
+end)
+
+local l1l1I11II11l = lIl1II1llllI:CreateTab("AFK")
+l1l1I11II11l:CreateSection("Multi-Island AFK Farm")
+
+local Il1lII1111II = {}
+for name, _ in pairs(llIIl11l1lII) do
+    table.insert(Il1lII1111II, name)
+end
+table.sort(Il1lII1111II)
+
+l1l1I11II11l:CreateMultiDropdown("Select Islands", Il1lII1111II, ll11IllII11I.afkIslands, function(llIl1llIlII1) ll11IllII11I.afkIslands = llIl1llIlII1 end)
+l1l1I11II11l:CreateToggle("Start AFK Farm", ll11IllII11I.afkModeActive, function(llIl1llIlII1) 
+    ll11IllII11I.afkModeActive = llIl1llIlII1
+    saveConfig("AFKMode", llIl1llIlII1) 
+end)
+
+local Ill11lIlI1Il = lIl1II1llllI:CreateTab("MISC")
+Ill11lIlI1Il:CreateSection("Auto Summon")
+local IIlIlI1IIlIl = {
+    "SaberBoss", "QinShiBoss", "IchigoBoss", "GilgameshBoss", "GojoBoss",
+    "BlessedMaidenBoss", "SaberAlterBoss", "AtomicBoss", "TrueAizenBoss",
+    "AnosBoss", "RimuruBoss", "StrongestofTodayBoss", "StrongestinHistoryBoss"
+}
+Ill11lIlI1Il:CreateMultiDropdown("Summon Targets", IIlIlI1IIlIl, ll11IllII11I.summonTargets, function(llIl1llIlII1) ll11IllII11I.summonTargets = llIl1llIlII1 end)
+Ill11lIlI1Il:CreateDropdown("Difficulty", {"Normal", "Medium", "Hard", "Extreme"}, ll11IllII11I.summonDiff, function(llIl1llIlII1) ll11IllII11I.summonDiff = llIl1llIlII1 end)
+Ill11lIlI1Il:CreateToggle("Auto Summon Boss", ll11IllII11I.autoSummon, function(llIl1llIlII1) 
+    ll11IllII11I.autoSummon = llIl1llIlII1 
+    saveConfig("AutoSummon", llIl1llIlII1)
+end)
+
+Ill11lIlI1Il:CreateSection("Config Management")
+Ill11lIlI1Il:CreateButton("Clear / Delete Config", function()
+    local I1IIIl1111I1 = false
+    if delfolder then
+        local IlI1IIlIIIlI = pcall(function() delfolder("JomHUB_Configs") end)
+        if IlI1IIlIIIlI then I1IIIl1111I1 = true end
+    end
+    if not I1IIIl1111I1 and delfile and listfiles then
+        pcall(function()
+            for _, file in ipairs(listfiles("JomHUB_Configs")) do
+                pcall(delfile, file)
+            end
+        end)
+    end
+    
+    -- Failsafe to instantly stop auto-loading if delete fails
+    if writefile then
+        pcall(function()
+            if not isfolder("JomHUB_Configs") then makefolder("JomHUB_Configs") end
+            writefile("JomHUB_Configs/JomHubMobile_autoload.txt", "")
+            writefile("JomHUB_Configs/SailorPieceMobile_autoload.txt", "")
+            writefile("JomHUB_Configs/SailorPiece_autoload.txt", "")
+        end)
+    end
+end)
+
+local l1I1l1IIl111 = lIl1II1llllI:CreateTab("SETTING")
+l1I1l1IIl111:CreateSection("Performance Optimization")
+l1I1l1IIl111:CreateButton("Extreme FPS Boost (Map)", function()
+    local II1II1IIlI11 = game:GetService("Lighting")
+    II1II1IIlI11.GlobalShadows = false
+    II1II1IIlI11.FogEnd = 9e9
+    pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v:IsA("BasePart") then
+            v.Material = Enum.Material.SmoothPlastic
+            v.Reflectance = 0
+        elseif v:IsA("Decal") or v:IsA("Texture") then
+            v.Transparency = 1
+        elseif v:IsA("ParticleEmitter") or v:IsA("Trail") then
+            v.Enabled = false
+        end
+    end
+end)
+l1I1l1IIl111:CreateButton("Disable Shadows", function()
+    game:GetService("Lighting").GlobalShadows = false
+end)
+l1I1l1IIl111:CreateButton("Full Bright Mode", function()
+    game:GetService("Lighting").Brightness = 2
+    game:GetService("Lighting").ClockTime = 14
+    game:GetService("Lighting").FogEnd = 100000
+    game:GetService("Lighting").GlobalShadows = false
+    game:GetService("Lighting").OutdoorAmbient = Color3.fromRGB(128, 128, 128)
+end)
+
+-- =========================================================
+-- LOADING SCREEN SEQUENCE
+-- =========================================================
+local ll1ll1I111ll = Instance.new("Frame")
+ll1ll1I111ll.Size = UDim2.new(0, 250, 0, 100)
+ll1ll1I111ll.Position = UDim2.new(0.5, 0, 0.5, 0)
+ll1ll1I111ll.AnchorPoint = Vector2.new(0.5, 0.5)
+ll1ll1I111ll.BackgroundColor3 = l11ll11ll1Il.BG
+ll1ll1I111ll.BorderSizePixel = 0
+ll1ll1I111ll.ZIndex = 200
+ll1ll1I111ll.Parent = l1l111llIIl1
+round(ll1ll1I111ll, 8)
+
+local I11IlII11l11 = createLabel(ll1ll1I111ll, "JOMHUB", Enum.TextXAlignment.Center, Enum.Font.GothamBold, 24, l11ll11ll1Il.Accent)
+I11IlII11l11.Size = UDim2.new(1, 0, 0, 30); I11IlII11l11.Position = UDim2.new(0, 0, 0, 15); I11IlII11l11.ZIndex = 201
+
+local l1I1lIIl1I1I = createLabel(ll1ll1I111ll, "Initializing...", Enum.TextXAlignment.Center, Enum.Font.Gotham, 12, l11ll11ll1Il.Text)
+l1I1lIIl1I1I.Size = UDim2.new(1, 0, 0, 20); l1I1lIIl1I1I.Position = UDim2.new(0, 0, 0, 45); l1I1lIIl1I1I.ZIndex = 201
+
+local I1I1Il11l1l1 = Instance.new("Frame")
+I1I1Il11l1l1.Size = UDim2.new(0.8, 0, 0, 6); I1I1Il11l1l1.Position = UDim2.new(0.1, 0, 0, 75); I1I1Il11l1l1.BackgroundColor3 = l11ll11ll1Il.TopBar; I1I1Il11l1l1.BorderSizePixel = 0; I1I1Il11l1l1.ZIndex = 201; I1I1Il11l1l1.Parent = ll1ll1I111ll; round(I1I1Il11l1l1, 3)
+
+local l11lI11I1lll = Instance.new("Frame")
+l11lI11I1lll.Size = UDim2.new(0, 0, 1, 0); l11lI11I1lll.BackgroundColor3 = l11ll11ll1Il.Accent; l11lI11I1lll.BorderSizePixel = 0; l11lI11I1lll.ZIndex = 202; l11lI11I1lll.Parent = I1I1Il11l1l1; round(l11lI11I1lll, 3)
+
+task.spawn(function()
+    local l1lII1lI111I = {
+        {t = "Hooking Game Engine...", p = 0.3, d = 0.6},
+        {t = "LOADING ASSETS...", p = 0.6, d = 0.7},
+        {t = "Bypassing Anti-Cheat...", p = 0.85, d = 0.6},
+        {t = "Initializing UI...", p = 1, d = 0.5}
+    }
+    for _, IlI1IIlIIIlI in ipairs(l1lII1lI111I) do
+        if l1I1lIIl1I1I then l1I1lIIl1I1I.Text = IlI1IIlIIIlI.t end
+        if l11lI11I1lll then llIII1I1IIII:Create(l11lI11I1lll, TweenInfo.new(IlI1IIlIIIlI.d), {Size = UDim2.new(IlI1IIlIIIlI.p, 0, 1, 0)}):Play() end
+        task.wait(IlI1IIlIIIlI.d)
+    end
+    if l1I1lIIl1I1I then l1I1lIIl1I1I.Text = "Completed!" end
+    task.wait(0.3)
+    if ll1ll1I111ll then
+        llIII1I1IIII:Create(ll1ll1I111ll, TweenInfo.new(0.5), {BackgroundTransparency = 1}):Play()
+        llIII1I1IIII:Create(I11IlII11l11, TweenInfo.new(0.5), {TextTransparency = 1}):Play()
+        llIII1I1IIII:Create(l1I1lIIl1I1I, TweenInfo.new(0.5), {TextTransparency = 1}):Play()
+        llIII1I1IIII:Create(I1I1Il11l1l1, TweenInfo.new(0.5), {BackgroundTransparency = 1}):Play()
+        llIII1I1IIII:Create(l11lI11I1lll, TweenInfo.new(0.5), {BackgroundTransparency = 1}):Play()
+        task.wait(0.5)
+        ll1ll1I111ll:Destroy()
+    end
+    if II1l11III111 then II1l11III111.Visible = true end
+end)
+
+-- =========================================================
+-- GAME LOGIC & LOOPS (MOBILE ADAPTED)
+-- =========================================================
+local lIIllI1l1l11 = {
+    { Level = 1, Quest = "QuestNPC1", Mob = "Thief", Portal = "Starter" },
+    { Level = 100, Quest = "QuestNPC2", Mob = "ThiefBoss", Portal = "Starter" },
+    { Level = 250, Quest = "QuestNPC3", Mob = "Monkey", Portal = "Jungle" },
+    { Level = 500, Quest = "QuestNPC4", Mob = "MonkeyBoss", Portal = "Jungle" },
+    { Level = 750, Quest = "QuestNPC5", Mob = "DesertBandit", Portal = "Desert" },
+    { Level = 1000, Quest = "QuestNPC6", Mob = "DesertBoss", Portal = "Desert" },
+    { Level = 1500, Quest = "QuestNPC7", Mob = "FrostRogue", Portal = "Snow" },
+    { Level = 2000, Quest = "QuestNPC8", Mob = "SnowBoss", Portal = "Snow" },
+    { Level = 3000, Quest = "QuestNPC9", Mob = "Sorcerer", Portal = "Shibuya" },
+    { Level = 4000, Quest = "QuestNPC10", Mob = "PandaMiniBoss", Portal = "Shibuya" },
+    { Level = 5000, Quest = "QuestNPC11", Mob = "Hollow", Portal = "HollowIsland" },
+    { Level = 6250, Quest = "QuestNPC12", Mob = "StrongSorcerer", Portal = "Shinjuku" },
+    { Level = 7000, Quest = "QuestNPC13", Mob = "Curse", Portal = "Shinjuku" },
+    { Level = 8000, Quest = "QuestNPC14", Mob = "Slime", Portal = "Slime" },
+    { Level = 9000, Quest = "QuestNPC15", Mob = "AcademyTeacher", Portal = "Academy" },
+    { Level = 10000, Quest = "QuestNPC16", Mob = "Swordsman", Portal = "Judgement" },
+    { Level = 10750, Quest = "QuestNPC17", Mob = "Quincy", Portal = "SoulDominion" },
+    { Level = 11500, Quest = "QuestNPC18", Mob = "Ninja", Portal = "Ninja" },
+    { Level = 12000, Quest = "QuestNPC19", Mob = "ArenaFighter", Portal = "Lawless" }
+}
+
+local function parseLevel(llIl1llIlII1)
+    if type(llIl1llIlII1) == "number" then return llIl1llIlII1 end
+    if type(llIl1llIlII1) == "string" then
+        local IlIIllIIl111 = string.match(llIl1llIlII1, "%d+")
+        if IlIIllIIl111 then return tonumber(IlIIllIIl111) end
+    end
+    return 1
+end
+
+local function getCurrentLevel()
+    local lIIlIIllIll1 = II1I1I111l1l:FindFirstChild("Data")
+    if lIIlIIllIll1 and lIIlIIllIll1:FindFirstChild("Level") then return parseLevel(lIIlIIllIll1.Level.Value) end
+    local l1Il1lI1II1l = II1I1I111l1l:FindFirstChild("leaderstats")
+    if l1Il1lI1II1l and l1Il1lI1II1l:FindFirstChild("Level") then return parseLevel(l1Il1lI1II1l.Level.Value) end
+    if II1I1I111l1l:GetAttribute("Level") then return parseLevel(II1I1I111l1l:GetAttribute("Level")) end
+    return 1
+end
+
+local I11l1lIIl111 = {
+    thief = "Starter", thiefboss = "Starter",
+    monkey = "Jungle", monkeyboss = "Jungle",
+    desertbandit = "Desert", desertboss = "Desert",
+    frostrogue = "Snow", snowboss = "Snow", ragna = "Snow", ragnaboss = "Snow",
+    jinwooboss = "Sailor", jinwoo = "Sailor", shadowboss = "Sailor", shadowmonarchboss = "Sailor",
+    yujiboss = "Shibuya", sukunaboss = "Shibuya", gojoboss = "Shibuya", sorcererstudent = "Shibuya", pandasorcerer = "Shibuya", sorcerer = "Shibuya", pandaminiboss = "Shibuya", strongestoftodayboss = "Shibuya",        
+    hollow = "HollowIsland", aizenboss = "HollowIsland", aizen = "HollowIsland",
+    trueaizenboss = "SoulDominion",
+    curse = "Shinjuku", strongsorcerer = "Shinjuku", strongestinhistoryboss = "Shinjuku", strongestoftodayboss = "Shinjuku",
+    slimewarrior = "Slime", slime = "Slime", madokaboss = "Valentine", madoka = "Valentine", rimuruboss = "Slime",
+    academyteacher = "Academy", anosboss = "Academy",
+    swordsman = "Judgement", yamatoboss = "Judgement", yamato = "Judgement", alucardboss = "Sailor", alucard = "Sailor", qinshiboss = "Boss",
+    quincy = "SoulDominion", ichigoboss = "Boss",
+    saberboss = "Boss", saber = "Boss", gilgameshboss = "Boss", escanorboss = "Sailor",
+    blessedmaidenboss = "Boss", saberalterboss = "Boss", atomicboss = "Lawless", atomic = "Lawless", strongestshinobiboss = "Ninja",
+    ninja = "Ninja",
+    arenafighter = "Lawless"
+}
+
+local llIllIlIlIII = I11I1ll11I11:WaitForChild("Remotes", 5)
+local lI1IlllI1Ill = llIllIlIlIII and llIllIlIlIII:FindFirstChild("TeleportToPortal")
+local lIlIllllll11 = I11I1ll11I11:WaitForChild("CombatSystem", 5)
+local I1IIlI1lI1ll = lIlIllllll11 and lIlIllllll11:FindFirstChild("Remotes") and lIlIllllll11.Remotes:FindFirstChild("RequestHit")
+local llIIll1II11l = I11I1ll11I11:FindFirstChild("AbilitySystem")
+local I1I1IIlI11ll = llIIll1II11l and llIIll1II11l:FindFirstChild("Remotes") and llIIll1II11l.Remotes:FindFirstChild("RequestAbility")
+
+local l1l11111Ill1 = I11I1ll11I11:WaitForChild("RemoteEvents", 5)
+local llI111IIIl1I = l1l11111Ill1 and l1l11111Ill1:FindFirstChild("QuestAccept")
+local I1IlI1Il1l1l = l1l11111Ill1 and l1l11111Ill1:FindFirstChild("QuestComplete")
+local Il1I1l1Il1lI = l1l11111Ill1 and l1l11111Ill1:FindFirstChild("QuestAbandon")
+
+local l11lI1lllI1l = llIllIlIlIII and llIllIlIlIII:FindFirstChild("RequestDungeonPortal")
+local l11IlI1l11ll = llIllIlIlIII and llIllIlIlIII:FindFirstChild("DungeonWaveVote")
+
+local IlII1l1l1I11 = llIllIlIlIII and llIllIlIlIII:FindFirstChild("BossUIShow")
+local lII1IIlIIll1 = llIllIlIlIII and llIllIlIlIII:FindFirstChild("ShowNotification")
+local IIlllIlI111I = llIllIlIlIII and llIllIlIlIII:FindFirstChild("OpenInfiniteTowerUI")
+
+if IlII1l1l1I11 then
+    IlII1l1l1I11.OnClientEvent:Connect(function(lIIlIIllIll1)
+        if type(lIIlIIllIll1) == "table" and lIIlIIllIll1.pity ~= nil then
+            local l1lIII111Il1 = tonumber(lIIlIIllIll1.pity) or 0
+            if l1lIII111Il1 > _G.JomHub_BossPity or l1lIII111Il1 == 0 then updatePity(l1lIII111Il1) end 
+        end
+    end)
+end
+if lII1IIlIIll1 then
+    lII1IIlIIll1.OnClientEvent:Connect(function(title, lIIlIIllIll1)
+        if type(lIIlIIllIll1) == "table" and lIIlIIllIll1.message and ll11IllII11I.autoDungeon and (string.find(lIIlIIllIll1.message, "difficulty") or string.find(lIIlIIllIll1.message, "vote") or string.find(lIIlIIllIll1.message, "normal")) then
+            if l11IlI1l11ll then pcall(function() l11IlI1l11ll:FireServer(ll11IllII11I.dungeonDiff) end) end
+        end
+    end)
+end
+if IIlllIlI111I then
+    IIlllIlI111I.OnClientEvent:Connect(function()
+        if ll11IllII11I.autoDungeon or ll11IllII11I.autoInfiniteTower then
+            if l11IlI1l11ll then pcall(function() l11IlI1l11ll:FireServer("start") end) end
+            pcall(function()
+                local lII111ll11lI = II1I1I111l1l:FindFirstChild("PlayerGui")
+                if lII111ll11lI then
+                    local l11II1lIl1I1 = lII111ll11lI:FindFirstChild("InfiniteTowerUI") or lII111ll11lI:FindFirstChild("TowerUI")
+                    if l11II1lIl1I1 and l11II1lIl1I1.Enabled then l11II1lIl1I1.Enabled = false end
+                end
+            end)
+        end
+    end)
+end
+
+local l1IllIl1l1II = {"Combat", "Gojo", "Sukuna", "Qin Shi", "Yuji", "Alucard", "Strongest Of Today", "Strongest In History", "Gilgamesh", "Madoka", "Anos", "Blessed Maiden", "Saber Alter", "Strongest Shinobi", "King of heroes", "Curse king", "Limitless sorcerer", "Corrupted Excalibur", "Fists", "Brass Knuckles", "Fighting Style", "Gauntlets", "Dragon Gauntlets"}
+local l1lI1lIllII1 = {"Saber", "Katana", "Jinwoo", "Dark Blade", "Ragna", "Aizen", "Shadow", "Ichigo", "Rimuru", "Shadow Monarch", "Escanor", "True Aizen", "Yamato", "Abyssal Empress", "Atomic", "Gryphon", "Excalibur", "Sin of pride", "Solo hunter", "Manipulator", "True Manipulator", "Sword", "KatanaSword", "Cutlass", "Longsword", "Dual Katana"}
+local IlIl11I1I11I = {"Quake", "Invisible", "Flame", "Bomb", "Light"}
+
+local function getWeaponsToUse()
+    local lllll11ll111 = {}
+    local lI1lIIIIll1I = II1I1I111l1l:FindFirstChild("Backpack")
+    local I1IlllI1I111 = II1I1I111l1l.Character
+    local function clean(str) return string.lower(string.gsub(str, "%s+", "")) end
+    local function checkList(list)
+        if I1IlllI1I111 then
+            for _, tool in ipairs(I1IlllI1I111:GetChildren()) do
+                if tool:IsA("Tool") then
+                    for _, name in ipairs(list) do
+                        if clean(tool.Name) == clean(name) then return tool end
+                    end
+                end
+            end
+        end
+        if lI1lIIIIll1I then
+            for _, tool in ipairs(lI1lIIIIll1I:GetChildren()) do
+                if tool:IsA("Tool") then
+                    for _, name in ipairs(list) do
+                        if clean(tool.Name) == clean(name) then return tool end
+                    end
+                end
+            end
+        end
+        return nil
+    end
+    if ll11IllII11I.autoMelee then local l1I11I1I1ll1 = checkList(l1IllIl1l1II); if l1I11I1I1ll1 then table.insert(lllll11ll111, l1I11I1I1ll1) end end
+    if ll11IllII11I.autoSword then local l1I11I1I1ll1 = checkList(l1lI1lIllII1); if l1I11I1I1ll1 then table.insert(lllll11ll111, l1I11I1I1ll1) end end
+    if ll11IllII11I.autoFruit then local l1I11I1I1ll1 = checkList(IlIl11I1I11I); if l1I11I1I1ll1 then table.insert(lllll11ll111, l1I11I1I1ll1) end end
+    
+    if #lllll11ll111 == 0 and lI1lIIIIll1I then
+        local I11lI11llIII = I1IlllI1I111 and I1IlllI1I111:FindFirstChildOfClass("Tool") or lI1lIIIIll1I:FindFirstChildOfClass("Tool")
+        if I11lI11llIII then table.insert(lllll11ll111, I11lI11llIII) end
+    end
+    return lllll11ll111
+end
+
+local function executeAttacks(targetObj, wep)
+    if not targetObj then return end
+    if I1IIlI1lI1ll then pcall(function() I1IIlI1lI1ll:FireServer(targetObj) end) end
+
+    if I1I1IIlI11ll then
+        local IIIlllllll1l = ll11IllII11I.autoSkills or {}
+        if wep and typeof(wep) == "Instance" then
+            local function clean(str) return string.lower(string.gsub(str, "%s+", "")) end
+            local IIlllll1lllI = clean(wep.Name)
+            local llllIIllllIl, lIlllIIl1I1I, lIlIIII1I1lI = false, false, false
+            for _, v in ipairs(l1IllIl1l1II) do if clean(v) == IIlllll1lllI then llllIIllllIl = true break end end
+            if not llllIIllllIl then for _, v in ipairs(l1lI1lIllII1) do if clean(v) == IIlllll1lllI then lIlllIIl1I1I = true break end end end
+            if not llllIIllllIl and not lIlllIIl1I1I then for _, v in ipairs(IlIl11I1I11I) do if clean(v) == IIlllll1lllI then lIlIIII1I1lI = true break end end end
+            
+            if llllIIllllIl then IIIlllllll1l = ll11IllII11I.autoMeleeSkills or {}
+            elseif lIlllIIl1I1I then IIIlllllll1l = ll11IllII11I.autoSwordSkills or {}
+            elseif lIlIIII1I1lI then IIIlllllll1l = ll11IllII11I.autoFruitSkills or {}
+            end
+        end
+        if IIIlllllll1l["Skill Z"] then pcall(function() I1I1IIlI11ll:FireServer(1) end) end
+        if IIIlllllll1l["Skill X"] then pcall(function() I1I1IIlI11ll:FireServer(2) end) end
+        if IIIlllllll1l["Skill C"] then pcall(function() I1I1IIlI11ll:FireServer(3) end) end
+        if IIIlllllll1l["Skill V"] then pcall(function() I1I1IIlI11ll:FireServer(4) end) end
+        if IIIlllllll1l["Skill F"] then pcall(function() I1I1IIlI11ll:FireServer(5) end) end
+    end
+end
+
+local function getPortalForMob(mobName)
+    if not mobName or mobName == "" then return nil end
+    local lllIll1IIlI1 = string.lower(string.gsub(mobName:gsub("%d+$", ""), "%s+", ""))
+    return I11l1lIIl111[lllIll1IIlI1] or "Starter"
+end
+
+local function checkBossAlive(bName)
+    local Illl11lI1111 = III1lI1I1I11:FindFirstChild("NPCs")
+    if Illl11lI1111 then
+        local I1l11IIlI1l1 = string.lower(string.gsub(bName, "%s+", ""))
+        local IIll1Ill11Il = string.gsub(I1l11IIlI1l1, "boss", "")
+        for _, npc in ipairs(Illl11lI1111:GetChildren()) do
+            local I1IIl1l1IlIl = npc.Name:gsub("%d+$", "")
+            I1IIl1l1IlIl = I1IIl1l1IlIl:gsub("_.*", "")
+            local lIlIII1ll1ll = string.lower(string.gsub(I1IIl1l1IlIl, "%s+", ""))
+            if lIlIII1ll1ll == I1l11IIlI1l1 then
+                local ll1lllI11lI1 = npc:FindFirstChild("Humanoid")
+                if ll1lllI11lI1 and ll1lllI11lI1.Health > 0 then return true end
+            elseif lIlIII1ll1ll == IIll1Ill11Il then
+                local ll1lllI11lI1 = npc:FindFirstChild("Humanoid")
+                if ll1lllI11lI1 and ll1lllI11lI1.Health > 0 and ll1lllI11lI1.MaxHealth > 5000 then return true end
+            end
+        end
+    end
+    return false
+end
+
+local function teleportToIsland(portalName)
+    if not portalName or portalName == "" then return false end
+    if ll11IllII11I.lastPortal == portalName then return true end
+
+    local l1Il1II11lIl = llIIl11l1lII[portalName] or (portalName .. "Island")
+    
+    if lI1IlllI1Ill then
+        pcall(function() lI1IlllI1Ill:FireServer(portalName) end)
+    end
+
+    local Il1Il1I11I1I = tick()
+    local ll1I111lIlll = false
+    while tick() - Il1Il1I11I1I < 10 do -- 10 seconds timeout for island rendering
+        local lllI1l11I11I = III1lI1I1I11:FindFirstChild(l1Il1II11lIl)
+        if lllI1l11I11I then
+            local IllllI11llII = lllI1l11I11I:FindFirstChild("Portal_" .. portalName)
+            if IllllI11llII then
+                ll1I111lIlll = true
+                break
+            end
+        end
+        task.wait(0.2)
+    end
+
+    if ll1I111lIlll then
+        ll11IllII11I.lastPortal = portalName
+        task.wait(1) -- small buffer after portal renders
+        return true
+    else
+        ll11IllII11I.lastPortal = "" -- Reset if failed so it can try again
+        return false
+    end
+end
+
+local function teleportToIsland_AFK(portalName)
+    if not portalName or portalName == "" then return false end
+
+    local l1Il1II11lIl = llIIl11l1lII[portalName] or (portalName .. "Island")
+    
+    if lI1IlllI1Ill then
+        pcall(function() lI1IlllI1Ill:FireServer(portalName) end)
+    end
+
+    local Il1Il1I11I1I = tick()
+    local ll1I111lIlll = false
+    while tick() - Il1Il1I11I1I < 7 do -- Reduced timeout for AFK mode
+        local lllI1l11I11I = III1lI1I1I11:FindFirstChild(l1Il1II11lIl)
+        if lllI1l11I11I then
+            -- Wait for the specific portal part to confirm arrival, this is more reliable
+            local IllllI11llII = lllI1l11I11I:FindFirstChild("Portal_" .. portalName)
+            if IllllI11llII then
+                ll1I111lIlll = true
+                break
+            end
+        end
+        task.wait(0.1) -- Faster check
+    end
+
+    if ll1I111lIlll then
+        ll11IllII11I.lastPortal = portalName
+        task.wait(0.5) -- A short buffer for assets to load after confirming portal
+        return true
+    else
+        ll11IllII11I.lastPortal = "" -- Reset if failed
+        return false
+    end
+end
+
+local function getFarmPosition(targetRoot, baseDistance, posType)
+    local lllllll1I1II = targetRoot.Position
+    if posType == "Above" then 
+        local III1ll1lIIll = lllllll1I1II + Vector3.new(0, baseDistance, 0)
+        return CFrame.new(III1ll1lIIll) * CFrame.Angles(math.rad(-90), 0, 0)
+    else
+        local I1Il11lII11I = (targetRoot.CFrame * CFrame.new(0, 0, baseDistance)).Position
+        return CFrame.lookAt(I1Il11lII11I, lllllll1I1II)
+    end
+end
+
+local function SmartTeleport(targetCFrame)
+    local I1IlllI1I111 = II1I1I111l1l.Character
+    local I1ll11l1l1Il = I1IlllI1I111 and I1IlllI1I111:FindFirstChild("HumanoidRootPart")
+    if not I1ll11l1l1Il then return end
+
+    local lI1lIllll11l = { [75159314259063] = true, [99684056491472] = true, [123955125827131] = true, [96767841099256] = true }
+    local IIl1lI11IIII = lI1lIllll11l[game.PlaceId]
+    local Ill1l11111I1 = (game.PlaceId == 138368689293913)
+    
+    local IlIIlll1IIII = 150
+    if (ll11IllII11I.autoDungeon and IIl1lI11IIII) or (ll11IllII11I.autoInfiniteTower and Ill1l11111I1) then
+        IlIIlll1IIII = 400 -- Faster tween speed for dungeons
+    end
+
+    local I1IlIIlIllll = (I1ll11l1l1Il.Position - targetCFrame.Position).Magnitude
+    if I1IlIIlIllll < 50 then 
+        I1ll11l1l1Il.CFrame = targetCFrame
+        pcall(function() I1ll11l1l1Il.AssemblyLinearVelocity = Vector3.zero end)
+        return 
+    end
+
+    local IlllI1I1IIII = math.max(0.1, I1IlIIlIllll / IlIIlll1IIII)
+    
+    local lIllllII1IlI = I1ll11l1l1Il:FindFirstChild("JomTeleportBV")
+    if not lIllllII1IlI then
+        lIllllII1IlI = Instance.new("BodyVelocity")
+        lIllllII1IlI.Name = "JomTeleportBV"
+        lIllllII1IlI.Velocity = Vector3.zero
+        lIllllII1IlI.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+        lIllllII1IlI.Parent = I1ll11l1l1Il
+    end
+
+    local Il11lI1111I1 = TweenInfo.new(IlllI1I1IIII, Enum.EasingStyle.Linear)
+    local IIIIl1l11lIl = llIII1I1IIII:Create(I1ll11l1l1Il, Il11lI1111I1, {CFrame = targetCFrame})
+    
+    IIIIl1l11lIl:Play()
+    
+    local Il1Il1I11I1I = tick()
+    while IIIIl1l11lIl.PlaybackState == Enum.PlaybackState.Playing do
+        if not (ll11IllII11I.AutoFarmActive or ll11IllII11I.AutoLevelActive or ll11IllII11I.AutoBossActive or ll11IllII11I.AutoAllBossActive or ll11IllII11I.autoSummonPity or ll11IllII11I.autoHopPity or ll11IllII11I.autoDungeon or ll11IllII11I.autoInfiniteTower or ll11IllII11I.autoFarmTitle or ll11IllII11I.autoFarmItems or ll11IllII11I.autoSummon) or (tick() - Il1Il1I11I1I > IlllI1I1IIII + 1) then
+            IIIIl1l11lIl:Cancel()
+            break
+        end
+        task.wait()
+    end
+    
+    if lIllllII1IlI then lIllllII1IlI:Destroy() end
+end
+
+task.spawn(function()
+    while task.wait() do
+        if ll11IllII11I.afkModeActive then
+            local I1IlllI1I111 = II1I1I111l1l.Character
+            if not I1IlllI1I111 then task.wait(1); continue end
+            local I1ll11l1l1Il = I1IlllI1I111:FindFirstChild("HumanoidRootPart")
+            local ll1lllI11lI1 = I1IlllI1I111:FindFirstChild("Humanoid")
+            if not I1ll11l1l1Il or not ll1lllI11lI1 or ll1lllI11lI1.Health <= 0 then continue end
+
+            for _, v in pairs(I1IlllI1I111:GetDescendants()) do
+                if v:IsA("BasePart") then v.CanCollide = false end
+            end
+
+            local I111l1Il11lI = {}
+            for name, II1IIII1lI11 in pairs(ll11IllII11I.afkIslands or {}) do
+                if II1IIII1lI11 then table.insert(I111l1Il11lI, name) end
+            end
+            table.sort(I111l1Il11lI)
+
+            if #I111l1Il11lI == 0 then task.wait(1); continue end
+
+            local llI111l1I1l1 = I1IlllI1I111:GetAttribute("AfkIslandIndex") or 1
+            if llI111l1I1l1 > #I111l1Il11lI then llI111l1I1l1 = 1 end
+            local IIlII1I1l1l1 = I111l1Il11lI[llI111l1I1l1]
+
+            if ll11IllII11I.lastPortal ~= IIlII1I1l1l1 then
+                print("[JOMHUB AFK] Switching to island: " .. IIlII1I1l1l1)
+                local IIllI111llll = teleportToIsland_AFK(IIlII1I1l1l1)
+                if IIllI111llll then task.wait(0.5) else task.wait(2) end
+                continue
+            end
+
+            local Illl11lI1111 = III1lI1I1I11:FindFirstChild("NPCs")
+            local llIlll11IIl1 = {}
+            if Illl11lI1111 then
+                for _, npc in ipairs(Illl11lI1111:GetChildren()) do
+                    local lI1l1II1l1lI = npc:FindFirstChild("Humanoid")
+                    if lI1l1II1l1lI and lI1l1II1l1lI.Health > 0 then
+                        local I1IIl1l1IlIl = npc.Name:gsub("%d+$", "")
+                        I1IIl1l1IlIl = I1IIl1l1IlIl:gsub("_.*", "")
+                        local lIlIII1ll1ll = string.lower(string.gsub(I1IIl1l1IlIl, "%s+", ""))
+                        local II11IllIIII1 = string.gsub(lIlIII1ll1ll, "boss", "")
+                        
+                        local I111Illll11l = I11l1lIIl111[lIlIII1ll1ll] or I11l1lIIl111[II11IllIIII1]
+                        if I111Illll11l == IIlII1I1l1l1 then
+                            table.insert(llIlll11IIl1, npc)
+                        end
+                    end
+                end
+            end
+            
+            table.sort(llIlll11IIl1, function(a, b)
+                local IIII1lIllIll = string.find(string.lower(a.Name), "boss") ~= nil
+                local IllI1lIl1111 = string.find(string.lower(b.Name), "boss") ~= nil
+                if IIII1lIllIll and not IllI1lIl1111 then return true end
+                if IllI1lIl1111 and not IIII1lIllIll then return false end
+                return false
+            end)
+
+            if #llIlll11IIl1 == 0 then
+                print("[JOMHUB AFK] Island " .. IIlII1I1l1l1 .. " cleared. Switching to next.")
+                local I1I11I1Il1II = llI111l1I1l1 + 1
+                if I1I11I1Il1II > #I111l1Il11lI then I1I11I1Il1II = 1 end
+                I1IlllI1I111:SetAttribute("AfkIslandIndex", I1I11I1Il1II)
+                ll11IllII11I.lastPortal = ""
+                task.wait(1)
+                continue
+            end
+
+            local lllll11ll111 = getWeaponsToUse()
+            local llII1l1I1lIl = #lllll11ll111 > 0 and lllll11ll111 or {false}
+
+            local I1lIIIlIllII = llIlll11IIl1[1]
+            if I1lIIIlIllII and I1lIIIlIllII.Parent and I1lIIIlIllII:FindFirstChild("Humanoid") and I1lIIIlIllII.Humanoid.Health > 0 then
+                local l111Il1llIll = I1lIIIlIllII:FindFirstChild("HumanoidRootPart") or I1lIIIlIllII:FindFirstChildWhichIsA("BasePart")
+                if l111Il1llIll then
+                    local lll1lIIII1ll = getFarmPosition(l111Il1llIll, ll11IllII11I.farmDistance, ll11IllII11I.farmPos)
+                    I1ll11l1l1Il.CFrame = lll1lIIII1ll
+
+                    for _, wep in ipairs(llII1l1I1lIl) do
+                        if wep and typeof(wep) == "Instance" and wep.Parent ~= I1IlllI1I111 then
+                            pcall(function() ll1lllI11lI1:EquipTool(wep) end)
+                            task.wait(0.05)
+                        end
+                        executeAttacks(I1lIIIlIllII, wep)
+                    end
+                end
+            end
+            task.wait(0.1)
+            continue
+        end
+
+        local Il1llII1I11l = ll11IllII11I.AutoFarmActive or ll11IllII11I.AutoLevelActive or ll11IllII11I.AutoBossActive or ll11IllII11I.AutoAllBossActive or ll11IllII11I.autoSummonPity or ll11IllII11I.autoHopPity or ll11IllII11I.autoDungeon or ll11IllII11I.autoInfiniteTower or ll11IllII11I.autoFarmTitle or ll11IllII11I.autoFarmItems or ll11IllII11I.autoSummon
+        if not Il1llII1I11l then
+            ll11IllII11I.lastPortal = "" -- Reset state if toggled off
+            local I1IlllI1I111 = II1I1I111l1l.Character
+            if I1IlllI1I111 and I1IlllI1I111:FindFirstChild("HumanoidRootPart") then
+                local Il1lII1I11ll = I1IlllI1I111.HumanoidRootPart:FindFirstChild("JomFarmBV")
+                if Il1lII1I11ll then Il1lII1I11ll:Destroy() end
+            end
+            task.wait(1)
+            continue
+        end
+        
+        local I1IlllI1I111 = II1I1I111l1l.Character
+        if not I1IlllI1I111 then task.wait(1); continue end
+
+        local lI1lIllll11l = { [75159314259063] = true, [99684056491472] = true, [123955125827131] = true, [96767841099256] = true }
+        local IIl1lI11IIII = lI1lIllll11l[game.PlaceId]
+
+        local Ill1l11111I1 = (game.PlaceId == 138368689293913)
+
+        if (ll11IllII11I.autoDungeon and not IIl1lI11IIII) or (ll11IllII11I.autoInfiniteTower and not Ill1l11111I1) then
+            task.wait(1) -- Wait for the portal logic to teleport us
+            continue
+        end
+
+        local l1IIIll1lllI = nil
+        local I11ll1IIllIl = ""
+        if ll11IllII11I.AutoLevelActive then
+            local IlIIl1l1l1II = getCurrentLevel()
+            local l11lllII11Il = lIIllI1l1l11[1]
+            for _, tier in ipairs(lIIllI1l1l11) do
+                if IlIIl1l1l1II >= tier.Level then l11lllII11Il = tier else break end
+            end
+            l1IIIll1lllI = l11lllII11Il.Mob
+            I11ll1IIllIl = l11lllII11Il.Quest
+
+            local lll1l11lIII1 = II1I1I111l1l:FindFirstChild("PlayerGui") and II1I1I111l1l.PlayerGui:FindFirstChild("QuestUI")
+            local lII11l11II11 = lll1l11lIII1 and lll1l11lIII1:FindFirstChild("Quest") and lll1l11lIII1.Quest.Visible
+
+            if ll11IllII11I.lastAutoQuest ~= I11ll1IIllIl then
+                if Il1I1l1Il1lI and ll11IllII11I.lastAutoQuest ~= "" then
+                    pcall(function() Il1I1l1Il1lI:FireServer("repeatable"); Il1I1l1Il1lI:FireServer("Abandon"); Il1I1l1Il1lI:FireServer(ll11IllII11I.lastAutoQuest); Il1I1l1Il1lI:FireServer() end)
+                end
+                ll11IllII11I.lastAutoQuest = I11ll1IIllIl
+                lII11l11II11 = false -- Force accept new quest
+            end
+            
+            if not lII11l11II11 then
+                local lll111ll1l1I = I1IlllI1I111:GetAttribute("LastQuestAccept") or 0
+                if tick() - lll111ll1l1I > 1 then
+                    I1IlllI1I111:SetAttribute("LastQuestAccept", tick())
+                    if llI111IIIl1I then pcall(function() llI111IIIl1I:FireServer(I11ll1IIllIl) end) end
+                end
+            end
+            
+            local l1lII1ll11II = I1IlllI1I111:GetAttribute("LastQuestComplete") or 0
+            if tick() - l1lII1ll11II > 2 then
+                I1IlllI1I111:SetAttribute("LastQuestComplete", tick())
+                if I1IlI1Il1l1l then pcall(function() I1IlI1Il1l1l:FireServer(I11ll1IIllIl) end) end
+            end
+
+        elseif ll11IllII11I.AutoFarmActive then
+            l1IIIll1lllI = ll11IllII11I.selectedMob
+        elseif ll11IllII11I.AutoBossActive then
+            l1IIIll1lllI = ll11IllII11I.selectedBoss
+        elseif ll11IllII11I.AutoAllBossActive then
+            local Illl11lI1111 = III1lI1I1I11:FindFirstChild("NPCs")
+            local lIll11Il1lI1 = false
+            
+            -- 1. Prioritize ANY physical boss already loaded in workspace.NPCs
+            if Illl11lI1111 then
+                for _, npc in ipairs(Illl11lI1111:GetChildren()) do
+                    local ll1lllI11lI1 = npc:FindFirstChild("Humanoid")
+                    if ll1lllI11lI1 and ll1lllI11lI1.Health > 0 then
+                        local I1IIl1l1IlIl = npc.Name:gsub("%d+$", "")
+                        I1IIl1l1IlIl = I1IIl1l1IlIl:gsub("_.*", "")
+                        local lIlIII1ll1ll = string.lower(string.gsub(I1IIl1l1IlIl, "%s+", ""))
+                        
+                        for _, bName in ipairs(Ill1IlIllll1) do
+                            local I1l11IIlI1l1 = string.lower(string.gsub(bName, "%s+", ""))
+                            local IIll1Ill11Il = string.gsub(I1l11IIlI1l1, "boss", "")
+                            
+                            if lIlIII1ll1ll == I1l11IIlI1l1 or lIlIII1ll1ll == IIll1Ill11Il then
+                                l1IIIll1lllI = bName
+                                lIll11Il1lI1 = true
+                                break
+                            end
+                        end
+                    end
+                    if lIll11Il1lI1 then break end
+                end
+            end
+            
+            if not l1IIIll1lllI then
+                if ll11IllII11I.autoHopAllBosses then
+                    if not I1IlllI1I111:GetAttribute("HopDelayStarted") then
+                        I1IlllI1I111:SetAttribute("HopDelayStarted", tick())
+                    end
+                    if tick() - I1IlllI1I111:GetAttribute("HopDelayStarted") > 5 then
+                        print("[JOMHUB] All bosses dead. Hopping server...")
+                        ServerHop()
+                        task.wait(10)
+                    end
+                end
+            else
+                I1IlllI1I111:SetAttribute("HopDelayStarted", nil)
+            end
+        elseif ll11IllII11I.autoSummonPity or ll11IllII11I.autoHopPity then
+            local llI1l1l1l1II = _G.JomHub_BossPity or 0
+            local I111lllll11I = ""
+            local I1IlIlIIllll = false
+            
+            if llI1l1l1l1II >= 24 then
+                if not ll11IllII11I.pitySummonBoss or ll11IllII11I.pitySummonBoss == "None" then
+                    I111lllll11I = "None"
+                else
+                    I111lllll11I = ll11IllII11I.pitySummonBoss
+                end
+            else
+                if ll11IllII11I.autoHopPity then
+                    local II1l1I11lll1 = {}
+                    local l1I1IlIIlI11 = {"GojoBoss", "YujiBoss", "YamatoBoss", "AlucardBoss", "StrongestShinobiBoss", "JinwooBoss", "SukunaBoss", "AizenBoss"}
+                    for _, b in ipairs(l1I1IlIIlI11) do
+                        if checkBossAlive(b) then table.insert(II1l1I11lll1, b) end
+                    end
+
+                    if #II1l1I11lll1 > 0 then
+                        local II1IIII1lI11 = II1l1I11lll1[1]
+                        for _, b in ipairs(II1l1I11lll1) do
+                            if b ~= ll11IllII11I.pitySummonBoss then II1IIII1lI11 = b; break end
+                        end
+                        I111lllll11I = II1IIII1lI11
+                    else
+                        I1IlIlIIllll = true
+                    end
+                else
+                    local IIIl1Illl1ll = {}
+                    for k, v in pairs(ll11IllII11I.pityBuilderBosses or {}) do if v then table.insert(IIIl1Illl1ll, k) end end
+                    table.sort(IIIl1Illl1ll)
+                    if #IIIl1Illl1ll == 0 then IIIl1Illl1ll = {"SaberBoss"} end
+                    
+                    local l1lIlIIIllll = false
+                    for _, b in ipairs(IIIl1Illl1ll) do
+                        if checkBossAlive(b) then 
+                            I111lllll11I = b
+                            l1lIlIIIllll = true
+                            if I1IlllI1I111:GetAttribute("SummonWait") then I1IlllI1I111:SetAttribute("SummonWait", nil) end
+                            break 
+                        end
+                    end
+                    if not l1lIlIIIllll then
+                        local l1Il1lIIl1I1 = I1IlllI1I111:GetAttribute("PityBuilderIdx") or 1
+                        if l1Il1lIIl1I1 > #IIIl1Illl1ll then l1Il1lIIl1I1 = 1; I1IlllI1I111:SetAttribute("PityBuilderIdx", 1) end
+                        
+                        local IlIll1IIlI1I = I1IlllI1I111:GetAttribute("SummonWait")
+                        if IlIll1IIlI1I then
+                            if tick() - IlIll1IIlI1I < 4 then
+                                I111lllll11I = IIIl1Illl1ll[l1Il1lIIl1I1]
+                            else
+                                I1IlllI1I111:SetAttribute("PityBuilderIdx", l1Il1lIIl1I1 + 1)
+                                I1IlllI1I111:SetAttribute("SummonWait", nil)
+                            end
+                        else
+                            I111lllll11I = IIIl1Illl1ll[l1Il1lIIl1I1]
+                        end
+                    end
+                end
+            end
+            
+            l1IIIll1lllI = I111lllll11I
+            
+            if I1IlIlIIllll then
+                if not I1IlllI1I111:GetAttribute("PityHopDelay") then I1IlllI1I111:SetAttribute("PityHopDelay", tick()) end
+                if tick() - I1IlllI1I111:GetAttribute("PityHopDelay") > 5 then
+                    print("[JOMHUB] AUTO HOP PITY: No world bosses alive. Hopping...")
+                    ServerHop()
+                    task.wait(10)
+                end
+                continue
+            else
+                I1IlllI1I111:SetAttribute("PityHopDelay", nil)
+            end
+        elseif ll11IllII11I.autoFarmItems then
+            local ll1II11l11l1 = {}
+            for k, v in pairs(ll11IllII11I.farmSecret or {}) do if v then table.insert(ll1II11l11l1, k) end end
+            for k, v in pairs(ll11IllII11I.farmMythical or {}) do if v then table.insert(ll1II11l11l1, k) end end
+            for k, v in pairs(ll11IllII11I.farmLegendary or {}) do if v then table.insert(ll1II11l11l1, k) end end
+            for k, v in pairs(ll11IllII11I.farmEpic or {}) do if v then table.insert(ll1II11l11l1, k) end end
+            for k, v in pairs(ll11IllII11I.farmRare or {}) do if v then table.insert(ll1II11l11l1, k) end end
+            for k, v in pairs(ll11IllII11I.farmCommon or {}) do if v then table.insert(ll1II11l11l1, k) end end
+
+            table.sort(ll1II11l11l1)
+            if #ll1II11l11l1 > 0 then
+                local l1Il1lIIl1I1 = I1IlllI1I111:GetAttribute("ItemFarmIdx") or 1
+                if l1Il1lIIl1I1 > #ll1II11l11l1 then l1Il1lIIl1I1 = 1; I1IlllI1I111:SetAttribute("ItemFarmIdx", l1Il1lIIl1I1) end
+                
+                local llllIIIllIII = ll1II11l11l1[l1Il1lIIl1I1]
+                local l1lII1lIII1l = llI11Illl1II[llllIIIllIII]
+                
+                local l1IIl1IIl1ll = I1IlllI1I111:GetAttribute("ItemFarmTime")
+                if not l1IIl1IIl1ll then 
+                    l1IIl1IIl1ll = tick()
+                    I1IlllI1I111:SetAttribute("ItemFarmTime", l1IIl1IIl1ll)
+                end
+                
+                if tick() - l1IIl1IIl1ll >= ll11IllII11I.itemFarmDuration then
+                    I1IlllI1I111:SetAttribute("ItemFarmIdx", l1Il1lIIl1I1 + 1)
+                    I1IlllI1I111:SetAttribute("ItemFarmTime", tick())
+                    task.wait(1)
+                    continue
+                end
+                
+                if type(l1lII1lIII1l) == "table" then
+                    local I1lllI11III1 = false
+                    -- First, iterate through the list to find an alive boss
+                    for _, tName in ipairs(l1lII1lIII1l) do
+                        if string.find(string.lower(tName), "boss") and checkBossAlive(tName) then
+                            l1IIIll1lllI = tName
+                            I1lllI11III1 = true
+                            break
+                        end
+                    end
+
+                    -- If no boss was found, cycle through the non-boss fallback mobs
+                    if not I1lllI11III1 then
+                        local III1IIlI11Il = {}
+                        for _, tName in ipairs(l1lII1lIII1l) do
+                            if not string.find(string.lower(tName), "boss") then
+                                table.insert(III1IIlI11Il, tName)
+                            end
+                        end
+
+                        if #III1IIlI11Il > 0 then
+                            -- Use the main item farm timer to decide which fallback mob to farm
+                            local ll11IIIlllll = ll11IllII11I.itemFarmDuration / #III1IIlI11Il
+                            local Il1l11lll1II = tick() - l1IIl1IIl1ll
+                            local lll1111IIl1l = math.floor(Il1l11lll1II / ll11IIIlllll) + 1
+                            if lll1111IIl1l > #III1IIlI11Il then lll1111IIl1l = #III1IIlI11Il end
+                            
+                            l1IIIll1lllI = III1IIlI11Il[lll1111IIl1l]
+                        else
+                            -- No bosses and no fallbacks, so switch to the next item immediately
+                            I1IlllI1I111:SetAttribute("ItemFarmIdx", l1Il1lIIl1I1 + 1)
+                            I1IlllI1I111:SetAttribute("ItemFarmTime", tick())
+                        end
+                    end
+                elseif l1lII1lIII1l == "AutoLevel" then
+                    local IlIIl1l1l1II = getCurrentLevel()
+                    local l11lllII11Il = lIIllI1l1l11[1]
+                    for _, tier in ipairs(lIIllI1l1l11) do
+                        if IlIIl1l1l1II >= tier.Level then l11lllII11Il = tier else break end
+                    end
+                    l1IIIll1lllI = l11lllII11Il.Mob
+                elseif l1lII1lIII1l == "AllBosses" then
+                    for _, bName in ipairs(Ill1IlIllll1) do
+                        if checkBossAlive(bName) then l1IIIll1lllI = bName; break end
+                    end
+                    if not l1IIIll1lllI then I1IlllI1I111:SetAttribute("ItemFarmIdx", l1Il1lIIl1I1 + 1); I1IlllI1I111:SetAttribute("ItemFarmTime", tick()) end
+                else
+                    local Il1llII111ll = string.find(string.lower(l1lII1lIII1l or ""), "boss")
+                    if Il1llII111ll and not checkBossAlive(l1lII1lIII1l) then I1IlllI1I111:SetAttribute("ItemFarmIdx", l1Il1lIIl1I1 + 1); I1IlllI1I111:SetAttribute("ItemFarmTime", tick())
+                    else l1IIIll1lllI = l1lII1lIII1l end
+                end
+            end
+        elseif ll11IllII11I.autoFarmTitle and ll11IllII11I.selectedTitle ~= "None" then
+            local ll1llI1IIIII = IIl1l111IlIl[ll11IllII11I.selectedTitle]
+            if ll1llI1IIIII then
+                if ll1llI1IIIII.type == "BossKills" or ll1llI1IIIII.type == "ItemDrops" then
+                    for _, bName in ipairs(Ill1IlIllll1) do
+                        if checkBossAlive(bName) then l1IIIll1lllI = bName; break end
+                    end
+                elseif ll1llI1IIIII.type == "Boss" then
+                    l1IIIll1lllI = ll1llI1IIIII.name
+                end
+
+                if not l1IIIll1lllI and ll11IllII11I.hopForTitle then
+                    if not I1IlllI1I111:GetAttribute("TitleHopDelay") then I1IlllI1I111:SetAttribute("TitleHopDelay", tick()) end
+                    if tick() - I1IlllI1I111:GetAttribute("TitleHopDelay") > 5 then
+                        print("[JOMHUB] No title bosses found. Hopping server...")
+                        ServerHop()
+                        task.wait(10)
+                    end
+                end
+            end
+        elseif ll11IllII11I.autoDungeon and IIl1lI11IIII then
+            l1IIIll1lllI = "Dungeon Mob" -- Placeholder name for logic
+        elseif ll11IllII11I.autoInfiniteTower and Ill1l11111I1 then
+            l1IIIll1lllI = "Tower Mob" -- Placeholder name for logic
+        elseif ll11IllII11I.autoSummon then
+            local lIlllIII1l11 = {}
+            for k, v in pairs(ll11IllII11I.summonTargets or {}) do if v then table.insert(lIlllIII1l11, k) end end
+            table.sort(lIlllIII1l11)
+
+            if #lIlllIII1l11 > 0 then
+                local l1Il1lIIl1I1 = I1IlllI1I111:GetAttribute("SummonIdx") or 1
+                if l1Il1lIIl1I1 > #lIlllIII1l11 then l1Il1lIIl1I1 = 1; I1IlllI1I111:SetAttribute("SummonIdx", 1) end
+                
+                local l11II11II1I1 = lIlllIII1l11[l1Il1lIIl1I1]
+
+                -- If the boss is already alive, we don't want to attack it.
+                -- We just want to move on to the next boss in our summon list.
+                if checkBossAlive(l11II11II1I1) then
+                    I1IlllI1I111:SetAttribute("SummonIdx", l1Il1lIIl1I1 + 1)
+                else
+                    -- It's not alive, so let's check if we have the items to summon it.
+                    local II1111ll111I = IlIllllIIllI[l11II11II1I1]
+                    local Ill1l1IIll1l = true
+                    if II1111ll111I then
+                        for item, amount in pairs(II1111ll111I) do
+                            if not IIllIlIIllII[item] or IIllIlIIllII[item] < amount then Ill1l1IIll1l = false; break end
+                        end
+                    end
+
+                    if Ill1l1IIll1l then
+                        -- We have the items and the boss isn't alive. Set it as a target
+                        -- so the script will navigate to its spawner and trigger the summon remote.
+                        l1IIIll1lllI = l11II11II1I1
+                    else
+                        -- We don't have the items, so we skip to the next boss.
+                        I1IlllI1I111:SetAttribute("SummonIdx", l1Il1lIIl1I1 + 1)
+                    end
+                end
+            end
+        end
+
+        if not l1IIIll1lllI or l1IIIll1lllI == "None" then 
+            if I1IlllI1I111 and I1IlllI1I111:FindFirstChild("HumanoidRootPart") then
+                local Il1lII1I11ll = I1IlllI1I111.HumanoidRootPart:FindFirstChild("JomFarmBV")
+                if Il1lII1I11ll then Il1lII1I11ll:Destroy() end
+            end
+            task.wait(1)
+            continue 
+        end
+
+        if not ((ll11IllII11I.autoDungeon and IIl1lI11IIII) or (ll11IllII11I.autoInfiniteTower and Ill1l11111I1)) then
+            local lI1ll11I1llI = getPortalForMob(l1IIIll1lllI)
+            
+            if lI1ll11I1llI and ll11IllII11I.lastPortal ~= lI1ll11I1llI then
+                print("[JOMHUB] Attempting to teleport to:", lI1ll11I1llI)
+                local IIllI111llll = teleportToIsland(lI1ll11I1llI)
+                if IIllI111llll then
+                    print("[JOMHUB] Successfully arrived and confirmed portal:", lI1ll11I1llI)
+                    task.wait(1)
+                else
+                    print("[JOMHUB] Failed to confirm portal loading for:", lI1ll11I1llI)
+                    task.wait(2)
+                end
+                continue
+            end
+        end
+        
+        -- Confirmed on the correct island, scan for enemies and tween!
+        local I1ll11l1l1Il = I1IlllI1I111 and I1IlllI1I111:FindFirstChild("HumanoidRootPart")
+        local ll1lllI11lI1 = I1IlllI1I111 and I1IlllI1I111:FindFirstChild("Humanoid")
+        if not I1ll11l1l1Il or not ll1lllI11lI1 then task.wait(1); continue end
+        
+        for _, v in pairs(I1IlllI1I111:GetDescendants()) do
+            if v:IsA("BasePart") then v.CanCollide = false end
+        end
+
+        local Illl11lI1111 = III1lI1I1I11:FindFirstChild("NPCs")
+        local IIlll1II1I1l = math.huge
+        local llll1lIIl1Il = nil
+        
+        if (ll11IllII11I.autoDungeon and IIl1lI11IIII) or (ll11IllII11I.autoInfiniteTower and Ill1l11111I1) then
+            if Illl11lI1111 then
+                for _, npc in ipairs(Illl11lI1111:GetChildren()) do
+                    local lI1l1II1l1lI = npc:FindFirstChild("Humanoid")
+                    local lII1l1l11IIl = npc:FindFirstChild("HumanoidRootPart")
+                    if lI1l1II1l1lI and lI1l1II1l1lI.Health > 0 and lII1l1l11IIl then
+                        local IlIlIlI1111l = (I1ll11l1l1Il.Position - lII1l1l11IIl.Position).Magnitude
+                        if IlIlIlI1111l < IIlll1II1I1l then IIlll1II1I1l = IlIlIlI1111l; llll1lIIl1Il = npc end
+                    end
+                end
+            end
+        else
+            if Illl11lI1111 then
+                local I1l11IIlI1l1 = string.lower(string.gsub(l1IIIll1lllI, "%s+", ""))
+                local IIll1Ill11Il = string.gsub(I1l11IIlI1l1, "boss", "")
+                for _, npc in ipairs(Illl11lI1111:GetChildren()) do
+                    local I1IIl1l1IlIl = npc.Name:gsub("%d+$", "")
+                    I1IIl1l1IlIl = I1IIl1l1IlIl:gsub("_.*", "")
+                    local lIlIII1ll1ll = string.lower(string.gsub(I1IIl1l1IlIl, "%s+", ""))
+                    if lIlIII1ll1ll == I1l11IIlI1l1 or (lIlIII1ll1ll == IIll1Ill11Il and npc:FindFirstChild("Humanoid") and npc.Humanoid.MaxHealth > 5000) then
+                        local lI1l1II1l1lI = npc:FindFirstChild("Humanoid")
+                        local lII1l1l11IIl = npc:FindFirstChild("HumanoidRootPart")
+                        if lI1l1II1l1lI and lI1l1II1l1lI.Health > 0 then
+                            if lII1l1l11IIl then
+                                local IlIlIlI1111l = (I1ll11l1l1Il.Position - lII1l1l11IIl.Position).Magnitude
+                                if IlIlIlI1111l < IIlll1II1I1l then IIlll1II1I1l = IlIlIlI1111l; llll1lIIl1Il = npc end
+                            elseif l1IIIll1lllI == "StrongestofTodayBoss" or l1IIIll1lllI == "StrongestinHistoryBoss" then
+                                -- Shinjuku Boss Streaming Bypass
+                                local lllIl1I11llI = npc:GetPivot().Position
+                                local IlIlIlI1111l = (I1ll11l1l1Il.Position - lllIl1I11llI).Magnitude
+                                if IlIlIlI1111l < IIlll1II1I1l then IIlll1II1I1l = IlIlIlI1111l; llll1lIIl1Il = npc end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        
+        if llll1lIIl1Il then
+            if I1IlllI1I111 then I1IlllI1I111:SetAttribute("BossLoadAttempts", 0) end
+            if (ll11IllII11I.autoSummonPity or ll11IllII11I.autoHopPity) and not I1IlllI1I111:GetAttribute("TrackingPityFor") then
+                I1IlllI1I111:SetAttribute("TrackingPityFor", llll1lIIl1Il.Name)
+                local IlllII1IIIll = llll1lIIl1Il
+                
+                local Il1llI111I11 = IlllII1IIIll:FindFirstChild("Humanoid")
+                if Il1llI111I11 then
+                    local Il1IIIlI1ll1; Il1IIIlI1ll1 = Il1llI111I11.Died:Connect(function()
+                        if ll11IllII11I.autoSummonPity or ll11IllII11I.autoHopPity then
+                            if _G.JomHub_BossPity >= 24 then updatePity(0)
+                            else updatePity(_G.JomHub_BossPity + 1) end
+                        end
+                        if I1IlllI1I111 then I1IlllI1I111:SetAttribute("TrackingPityFor", nil) end
+                        if Il1IIIlI1ll1 then Il1IIIlI1ll1:Disconnect() end
+                    end)
+                end
+            end
+            local l111Il1llIll = llll1lIIl1Il:FindFirstChild("HumanoidRootPart") or llll1lIIl1Il:FindFirstChildWhichIsA("BasePart")
+            local Il1llI111I11 = llll1lIIl1Il:FindFirstChild("Humanoid")
+            
+            if l111Il1llIll and Il1llI111I11 then
+                pcall(function() Il1llI111I11.WalkSpeed = 0; Il1llI111I11.JumpPower = 0; l111Il1llIll.CanCollide = false; l111Il1llIll.Velocity = Vector3.zero end)
+                
+                local lll1IllIII1I = (ll11IllII11I.autoDungeon and IIl1lI11IIII) and ll11IllII11I.dungeonPos or ll11IllII11I.farmPos
+                local lll1lIIII1ll = getFarmPosition(l111Il1llIll, ll11IllII11I.farmDistance, lll1IllIII1I)
+                if (I1ll11l1l1Il.Position - lll1lIIII1ll.Position).Magnitude > 50 then
+                    local Il1lII1I11ll = I1ll11l1l1Il:FindFirstChild("JomFarmBV")
+                    if Il1lII1I11ll then Il1lII1I11ll:Destroy() end
+                    SmartTeleport(lll1lIIII1ll)
+                else
+                    local Il1lII1I11ll = I1ll11l1l1Il:FindFirstChild("JomFarmBV")
+                    if not Il1lII1I11ll then
+                        Il1lII1I11ll = Instance.new("BodyVelocity")
+                        Il1lII1I11ll.Name = "JomFarmBV"
+                        Il1lII1I11ll.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+                        Il1lII1I11ll.Velocity = Vector3.zero
+                        Il1lII1I11ll.Parent = I1ll11l1l1Il
+                    end
+                    for _, v in ipairs(I1ll11l1l1Il:GetChildren()) do
+                        if (v:IsA("BodyVelocity") and v.Name ~= "JomFarmBV" and v.Name ~= "JomTeleportBV") or v:IsA("BodyPosition") or v:IsA("LinearVelocity") or v:IsA("AlignPosition") then
+                            v:Destroy()
+                        end
+                    end
+                    if (I1ll11l1l1Il.Position - lll1lIIII1ll.Position).Magnitude > 5 then
+                        I1ll11l1l1Il.CFrame = lll1lIIII1ll
+                    end
+                    I1ll11l1l1Il.Velocity = Vector3.zero
+                    pcall(function() I1ll11l1l1Il.AssemblyLinearVelocity = Vector3.zero end)
+                    
+                    local lllll11ll111 = getWeaponsToUse()
+                    local llII1l1I1lIl = #lllll11ll111 > 0 and lllll11ll111 or {false}
+                    for _, wep in ipairs(llII1l1I1lIl) do
+                        if wep and typeof(wep) == "Instance" and wep.Parent ~= I1IlllI1I111 then
+                            pcall(function() ll1lllI11lI1:EquipTool(wep) end)
+                            task.wait(0.05) -- brief delay needed for game to render tool handle locally
+                        end
+                        executeAttacks(llll1lIIl1Il, wep)
+                    end
+                end
+            elseif (l1IIIll1lllI == "StrongestofTodayBoss" or l1IIIll1lllI == "StrongestinHistoryBoss") and Il1llI111I11 then
+                -- Shinjuku bosses might be streamed out, so we tween to their Pivot to force them to load
+                local lllIl1I11llI = llll1lIIl1Il:GetPivot().Position
+                pcall(function() II1I1I111l1l:RequestStreamAroundAsync(lllIl1I11llI) end)
+                if (I1ll11l1l1Il.Position - lllIl1I11llI).Magnitude > 50 then
+                    local Il1lII1I11ll = I1ll11l1l1Il:FindFirstChild("JomFarmBV")
+                    if Il1lII1I11ll then Il1lII1I11ll:Destroy() end
+                    SmartTeleport(CFrame.new(lllIl1I11llI + Vector3.new(0, 15, 0)))
+                end
+            end
+        else
+            local Il1lII1I11ll = I1ll11l1l1Il:FindFirstChild("JomFarmBV")
+            if Il1lII1I11ll then Il1lII1I11ll:Destroy() end
+            if I1IlllI1I111:GetAttribute("TrackingPityFor") then I1IlllI1I111:SetAttribute("TrackingPityFor", nil) end
+            
+            local Il1llII111ll = l1IIIll1lllI and string.find(string.lower(l1IIIll1lllI), "boss")
+            if Il1llII111ll then
+                local lll1II1lI1I1 = string.gsub(l1IIIll1lllI, "Boss", "")
+                local lII1111l1ll1 = "TimedBossSpawn_" .. l1IIIll1lllI .. "_Container"
+                local lI11llIll1I1 = "TimedBossSpawn_" .. lll1II1lI1I1 .. "_Container"
+                local I11I1Illl1ll = III1lI1I1I11:FindFirstChild(lII1111l1ll1) or III1lI1I1I11:FindFirstChild(lI11llIll1I1)
+                if not I11I1Illl1ll and l1IIIll1lllI == "YamatoBoss" then I11I1Illl1ll = III1lI1I1I11:FindFirstChild("TimedBossSpawn_Yamato_Container") end
+                
+                if I11I1Illl1ll then
+                    local Il1I11l1111I = I11I1Illl1ll:FindFirstChild("TimedBossSpawn_" .. l1IIIll1lllI) or I11I1Illl1ll
+                    local l11Ill1ll1Il = nil
+                    if Il1I11l1111I:IsA("Model") and Il1I11l1111I.PrimaryPart then l11Ill1ll1Il = Il1I11l1111I:GetPivot().Position
+                    elseif Il1I11l1111I:IsA("Model") then local I1l1II1l1llI = Il1I11l1111I:FindFirstChildWhichIsA("BasePart", true); if I1l1II1l1llI then l11Ill1ll1Il = I1l1II1l1llI.Position end
+                    elseif Il1I11l1111I:IsA("BasePart") then l11Ill1ll1Il = Il1I11l1111I.Position end
+                    
+                    if l11Ill1ll1Il then
+                        pcall(function() II1I1I111l1l:RequestStreamAroundAsync(l11Ill1ll1Il) end)
+                        if (I1ll11l1l1Il.Position - l11Ill1ll1Il).Magnitude > 50 then 
+                            SmartTeleport(CFrame.new(l11Ill1ll1Il + Vector3.new(0, 15, 0))) 
+                        else
+                            I1ll11l1l1Il.Velocity = Vector3.zero
+                        end
+                    end
+                end
+
+                local Il1lIIIl1llI = {
+                    ["AtomicBoss"]=true, ["TrueAizenBoss"]=true, ["AnosBoss"]=true, 
+                    ["RimuruBoss"]=true, ["StrongestofTodayBoss"]=true, ["StrongestinHistoryBoss"]=true, 
+                    ["SaberBoss"]=true, ["QinShiBoss"]=true, ["IchigoBoss"]=true, 
+                    ["GilgameshBoss"]=true, ["BlessedMaidenBoss"]=true, ["SaberAlterBoss"]=true
+                }
+                
+                if (ll11IllII11I.autoSummonPity or ll11IllII11I.autoHopPity or ll11IllII11I.autoSummon) and Il1lIIIl1llI[l1IIIll1lllI] then
+                        if not I1IlllI1I111:GetAttribute("LastPitySummon") or tick() - I1IlllI1I111:GetAttribute("LastPitySummon") > 8 then
+                            I1IlllI1I111:SetAttribute("LastPitySummon", tick())
+                            I1IlllI1I111:SetAttribute("SummonWait", tick())
+                            print("[JOMHUB] Summoning " .. l1IIIll1lllI .. "...")
+                            
+                            local lIllI1IlIIIl = I11I1ll11I11:FindFirstChild("RemoteEvents")
+                            local I1l1II1IllII = I11I1ll11I11:FindFirstChild("Remotes")
+                            local lIlll1II1lI1 = ll11IllII11I.autoSummon and ll11IllII11I.summonDiff or ll11IllII11I.pitySummonDiff or "Normal"
+                            
+                            pcall(function()
+                                if l1IIIll1lllI == "AtomicBoss" and lIllI1IlIIIl and lIllI1IlIIIl:FindFirstChild("RequestSpawnAtomic") then lIllI1IlIIIl.RequestSpawnAtomic:FireServer(lIlll1II1lI1)
+                                elseif l1IIIll1lllI == "TrueAizenBoss" and lIllI1IlIIIl and lIllI1IlIIIl:FindFirstChild("RequestSpawnTrueAizen") then lIllI1IlIIIl.RequestSpawnTrueAizen:FireServer(lIlll1II1lI1)
+                                elseif l1IIIll1lllI == "AnosBoss" and I1l1II1IllII and I1l1II1IllII:FindFirstChild("RequestSpawnAnosBoss") then I1l1II1IllII.RequestSpawnAnosBoss:FireServer("Anos", lIlll1II1lI1)
+                                elseif l1IIIll1lllI == "RimuruBoss" and lIllI1IlIIIl and lIllI1IlIIIl:FindFirstChild("RequestSpawnRimuru") then lIllI1IlIIIl.RequestSpawnRimuru:FireServer(lIlll1II1lI1)
+                                elseif l1IIIll1lllI == "StrongestofTodayBoss" and I1l1II1IllII and I1l1II1IllII:FindFirstChild("RequestSpawnStrongestBoss") then I1l1II1IllII.RequestSpawnStrongestBoss:FireServer("StrongestToday", lIlll1II1lI1)
+                                elseif l1IIIll1lllI == "StrongestinHistoryBoss" and I1l1II1IllII and I1l1II1IllII:FindFirstChild("RequestSpawnStrongestBoss") then I1l1II1IllII.RequestSpawnStrongestBoss:FireServer("StrongestHistory", lIlll1II1lI1)
+                                elseif l1IIIll1lllI == "SaberBoss" and I1l1II1IllII and I1l1II1IllII:FindFirstChild("RequestSummonBoss") then I1l1II1IllII.RequestSummonBoss:FireServer("SaberBoss")
+                                elseif l1IIIll1lllI == "QinShiBoss" and I1l1II1IllII and I1l1II1IllII:FindFirstChild("RequestSummonBoss") then I1l1II1IllII.RequestSummonBoss:FireServer("QinShiBoss")
+                                elseif l1IIIll1lllI == "IchigoBoss" and I1l1II1IllII and I1l1II1IllII:FindFirstChild("RequestSummonBoss") then I1l1II1IllII.RequestSummonBoss:FireServer("IchigoBoss")
+                                elseif l1IIIll1lllI == "GilgameshBoss" and I1l1II1IllII and I1l1II1IllII:FindFirstChild("RequestSummonBoss") then I1l1II1IllII.RequestSummonBoss:FireServer("GilgameshBoss", lIlll1II1lI1)
+                                elseif l1IIIll1lllI == "BlessedMaidenBoss" and I1l1II1IllII and I1l1II1IllII:FindFirstChild("RequestSummonBoss") then I1l1II1IllII.RequestSummonBoss:FireServer("BlessedMaidenBoss", lIlll1II1lI1)
+                                elseif l1IIIll1lllI == "SaberAlterBoss" and I1l1II1IllII and I1l1II1IllII:FindFirstChild("RequestSummonBoss") then I1l1II1IllII.RequestSummonBoss:FireServer("SaberAlterBoss", lIlll1II1lI1)
+                                end
+                            end)
+                        end
+                    end
+            else
+                if not I11ll1IIllIl or I11ll1IIllIl == "" then
+                    for _, tier in ipairs(lIIllI1l1l11) do
+                        if tier.Mob == l1IIIll1lllI then
+                            I11ll1IIllIl = tier.Quest
+                            break
+                        end
+                    end
+                end
+
+                if I11ll1IIllIl and I11ll1IIllIl ~= "" then
+                    local IIl1lIl1l1I1 = III1lI1I1I11:FindFirstChild(I11ll1IIllIl) or (III1lI1I1I11:FindFirstChild("ServiceNPCs") and III1lI1I1I11.ServiceNPCs:FindFirstChild(I11ll1IIllIl))
+                    if IIl1lIl1l1I1 and IIl1lIl1l1I1:IsA("Model") then
+                        local l11I11I1llI1 = IIl1lIl1l1I1:GetPivot().Position
+                        pcall(function() II1I1I111l1l:RequestStreamAroundAsync(l11I11I1llI1) end)
+                        if (I1ll11l1l1Il.Position - l11I11I1llI1).Magnitude > 50 then
+                            SmartTeleport(CFrame.new(l11I11I1llI1 + Vector3.new(0, 15, -20)))
+                        else
+                            I1ll11l1l1Il.Velocity = Vector3.zero
+                        end
+                    end
+                end
+            end
+            task.wait(0.5) -- Wait briefly for respawns if no targets found
+        end
+    end
+end)
+
+task.spawn(function()
+    while task.wait(1) do
+        if ll11IllII11I.autoDungeon then
+            local II1III1I1I1l = 77747658251236
+            local lI1lIllll11l = {
+                [75159314259063] = true, -- Cid
+                [99684056491472] = true, -- Rune
+                [123955125827131] = true, -- Double
+                [96767841099256] = true -- Boss Rush
+            }
+            if game.PlaceId == II1III1I1I1l then
+                local I1I1l1l111ll = II1I1I111l1l.Character and II1I1I111l1l.Character:GetAttribute("LastDungeonReq") or 0
+                if tick() - I1I1l1l111ll > 5 then
+                    if II1I1I111l1l.Character then II1I1I111l1l.Character:SetAttribute("LastDungeonReq", tick()) end
+                    if l11lI1lllI1l then pcall(function() l11lI1lllI1l:FireServer(ll11IllII11I.dungeonType) end) end
+                end
+            elseif lI1lIllll11l[game.PlaceId] then
+                if l11IlI1l11ll then pcall(function() l11IlI1l11ll:FireServer(ll11IllII11I.dungeonDiff) end) end
+            end
+        end
+        if ll11IllII11I.autoInfiniteTower then
+            local II1III1I1I1l = 77747658251236
+            if game.PlaceId == II1III1I1I1l then
+                if l11lI1lllI1l then pcall(function() l11lI1lllI1l:FireServer("InfiniteTower") end) end
+            elseif game.PlaceId == 138368689293913 then
+                if l11IlI1l11ll then pcall(function() l11IlI1l11ll:FireServer("start") end) end
+                pcall(function()
+                    local lII111ll11lI = II1I1I111l1l:FindFirstChild("PlayerGui")
+                    if lII111ll11lI then
+                        local l11II1lIl1I1 = lII111ll11lI:FindFirstChild("InfiniteTowerUI") or lII111ll11lI:FindFirstChild("TowerUI")
+                        if l11II1lIl1I1 and l11II1lIl1I1.Enabled then l11II1lIl1I1.Enabled = false end
+                    end
+                end)
+            end
+        end
+    end
+end)
